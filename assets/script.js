@@ -1,4 +1,4 @@
-/* Shared by both tools homes (index.html with profile, outils/index.html without) and the profile page. */
+/* Shared by every page of the site (tools catalogue, profile pages, sport page). */
 
 const root = document.documentElement;
 

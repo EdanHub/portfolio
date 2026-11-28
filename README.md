@@ -41,32 +41,25 @@ Ajouter ou modifier un texte français demande d'ajouter sa traduction au même 
 il reste en français dans la version anglaise. Les exports (Word, Excel, PDF, Visio) suivent
 la langue choisie ; les données déjà saisies ne sont pas traduites.
 
-## Deux points d'entrée
+## Adresses
 
-| Adresse | Contenu | Usage |
-|---------|---------|-------|
-| `/outils/` | Catalogue des outils seul, sans nom ni profil | Lien à donner aux collaborateurs |
-| `/` | Catalogue des outils, section Auteur et lien vers le profil | Lien pour le CV ou un partage plus personnel |
-| `/profil/` | Profil, réalisations, expertise, contact | Accessible depuis `/` |
+| Adresse | Contenu |
+|---------|---------|
+| `/outils/` | Catalogue des outils, sans nom ni profil : lien à donner aux collaborateurs |
+| `/` | Renvoie vers `/outils/` |
 
-Les pages des outils sont communes aux deux versions et ne citent pas l'auteur. Leur lien
-« ← Outils » ramène à la page d'accueil d'où vient le visiteur.
+Les pages des outils ne citent pas l'auteur. Leur lien « ← Outils » ramène à la page
+d'accueil d'où vient le visiteur.
 
 ## Structure
 
 ```
-index.html              accueil avec profil : catalogue + auteur
-outils/index.html       accueil sans profil : catalogue seul
+index.html              renvoi vers outils/
+outils/index.html       catalogue des outils
 outils/<outil>/         un dossier par outil (index.html autonome)
-profil/                 profil et réalisations de l'auteur
 assets/                 feuille de style, script, traduction (i18n.js) et icônes communs au site
 ```
 
 Pour ajouter un outil : déposer son fichier dans `outils/<nom>/index.html`, puis ajouter
-une ligne au catalogue (modèle `outil-NN`) dans **les deux** pages d'accueil,
-`index.html` et `outils/index.html`, ainsi qu'à la table ci-dessus.
-
-## Auteur
-
-Edân Colak, Gestionnaire Système Qualité · [profil et réalisations](profil/) ·
-[LinkedIn](https://www.linkedin.com/in/ed%C3%A2n/)
+une ligne au catalogue (modèle `outil-NN`) dans `outils/index.html` et dans l'autre page
+d'accueil du site, ainsi qu'à la table ci-dessus.
