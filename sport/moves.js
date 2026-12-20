@@ -7,7 +7,8 @@
        c: 1 = dans le repère du buste ;  e: vers où pointe le coude ou le genou ;  d: direction de la main
        f: [inclinaison, ouverture] du pied, ou 'leg' pour suivre le tibia ;  up: haussement d'épaule */
 'use strict';
-const Moves = (() => {
+/* dx : écart des épaules et des bras par rapport à la carrure de référence, en cm ; flank : demi-largeur du buste à sept hauteurs, pour séparer bras et tronc */
+const Rig = (dx = 0, flank = [21, 16, 13.8, 14.2, 17.4, 17.4, 17]) => {
   /* ---------- Calcul ---------- */
   const RAD = Math.PI / 180, add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const len = a => Math.hypot(a[0], a[1], a[2]), unit = a => mul(a, 1 / (len(a) || 1)), cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], flip = (a, i) => i ? [-a[0], a[1], a[2]] : a;
@@ -21,7 +22,7 @@ const Moves = (() => {
 
   /* ---------- Squelette au repos ---------- */
   const PEL = [0, 93, -0.6], LUM = [0, 104, -1.5], CHE = [0, 118, -1.5], NEC = [0, 150, -1.2];
-  const SH = [18.6, 143.5, -1.5], EL = [27.2, 117.5, -2.2], WR = [34.2, 93.5, 1.2], HA = [37.6, 80, 3], HIP = [9.2, 90, 0], KN = [10.8, 49.5, 0.8], AN = [11.6, 9, -2];
+  const SH = [18.6 + dx, 143.5, -1.5], EL = [27.2 + dx, 117.5, -2.2], WR = [34.2 + dx, 93.5, 1.2], HA = [37.6 + dx, 80, 3], HIP = [9.2, 90, 0], KN = [10.8, 49.5, 0.8], AN = [11.6, 9, -2];
   const ARM = { j: [SH, EL, WR], l: [len(sub(EL, SH)), len(sub(WR, EL))], bend: [0, 0, 1], grip: 7.5 }, LEG = { j: [HIP, KN, AN], l: [len(sub(KN, HIP)), len(sub(AN, KN))], bend: [0, 0, -1], grip: 0 };
   const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -29,7 +30,7 @@ const Moves = (() => {
   function bind(P, I) {
     const n = P.length / 3; let W = new Float32Array(n * 16);
     const seg = (p, a, b) => { const d = sub(b, a), t = Math.max(0, Math.min(1, dot(sub(p, a), d) / dot(d, d))); return len(sub(p, add(a, mul(d, t)))); }, fd = unit(sub(WR, EL)), sd = unit(sub(AN, KN));
-    const side = [[86, 21], [92, 16], [102, 13.8], [115, 14.2], [127, 17.4], [136, 17.4], [146, 17]], edge = y => { for (let k = 1; k < side.length; k++) if (y < side[k][0]) { const [a, b] = [side[k - 1], side[k]]; return a[1] + (b[1] - a[1]) * Math.max(0, (y - a[0]) / (b[0] - a[0])); } return 17; };
+    const side = [86, 92, 102, 115, 127, 136, 146].map((y, k) => [y, flank[k]]), edge = y => { for (let k = 1; k < side.length; k++) if (y < side[k][0]) { const [a, b] = [side[k - 1], side[k]]; return a[1] + (b[1] - a[1]) * Math.max(0, (y - a[0]) / (b[0] - a[0])); } return flank[6]; };
     for (let i = 0; i < n; i++) {
       const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], s = x >= 0 ? 0 : 1, p = [Math.abs(x), y, z], o = i * 16;
       const dArm = Math.min(seg(p, SH, EL), seg(p, EL, WR), seg(p, WR, HA)) - 4.6, arm = smooth(-3, 3, p[0] - edge(y) - dArm), rest = 1 - arm;
@@ -81,47 +82,6 @@ const Moves = (() => {
       put(10 + i, G.R1, hip, G.j[0]); put(12 + i, G.R2, G.mid, G.j[1]); put(14 + i, Rf, G.end, G.j[2]); J.foot[i] = G.end; J.knee[i] = G.mid;
     }
     return { M, J };
-  }
-
-  /* ---------- D'une pose à l'autre ----------
-     Mélanger les matrices nombre par nombre écrase le corps dès qu'un os tourne beaucoup (des pompes au développé couché, un demi-tour).
-     Ici chaque os tourne par rapport à son parent, puis le corps est remonté articulation par articulation : il garde toujours sa taille. */
-  const PAR = [-1, 0, 1, 2, 2, 2, 4, 5, 6, 7, 0, 0, 10, 11, 12, 13], JOINT = [PEL, LUM, CHE, NEC, ...[SH, EL, WR, HIP, KN, AN].flatMap(v => [v, flip(v, 1)])];
-  /* points qui ne doivent pas passer sous le sol : [os, point au repos, épaisseur] */
-  const SOLID = [[0, [0, 93, -8], 5], [2, [0, 135, -8], 5], [3, [0, 172, 0], 10], ...[[6, EL, 4], [8, HA, 3], [12, KN, 5], [14, [12, 3, 13], 2], [14, [11.6, 4, -6], 3]].flatMap(([b, p, r]) => [[b, p, r], [b + 1, flip(p, 1), r]])];
-  const at = (M, b, v) => { const o = b * 16; return [0, 1, 2].map(i => M[o + i] * v[0] + M[o + 4 + i] * v[1] + M[o + 8 + i] * v[2] + M[o + 12 + i]); }, lowest = M => SOLID.reduce((a, [b, p, r]) => Math.min(a, at(M, b, p)[1] - r), 1e3);
-  const qdot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3], neg = a => a.map(v => -v);
-  function quat(m) {
-    const [[a, b, c], [d, e, f], [g, h, i]] = m, t = a + e + i; let q;
-    if (t > 0) { const s = Math.sqrt(t + 1) * 2; q = [(f - h) / s, (g - c) / s, (b - d) / s, s / 4]; }
-    else if (a > e && a > i) { const s = Math.sqrt(1 + a - e - i) * 2; q = [s / 4, (d + b) / s, (g + c) / s, (f - h) / s]; }
-    else if (e > i) { const s = Math.sqrt(1 + e - a - i) * 2; q = [(d + b) / s, s / 4, (h + f) / s, (g - c) / s]; }
-    else { const s = Math.sqrt(1 + i - a - e) * 2; q = [(g + c) / s, (h + f) / s, s / 4, (b - d) / s]; }
-    const l = Math.sqrt(qdot(q, q)); return q.map(v => v / l);
-  }
-  const unquat = ([x, y, z, w]) => [[1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w)], [2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w)], [2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)]];
-  function slerp(a, b, k) { const d = Math.max(-1, Math.min(1, qdot(a, b))), w = Math.acos(d), s = Math.sin(w); const [p, q] = s < 1e-3 ? [1 - k, k] : [Math.sin((1 - k) * w) / s, Math.sin(k * w) / s], r = a.map((v, i) => v * p + b[i] * q), l = Math.sqrt(qdot(r, r)) || 1; return r.map(v => v / l); }
-  /* pose en articulations : rotation et place de chaque os par rapport à son parent */
-  function joints(M) {
-    const R = PAR.map((_, b) => [0, 4, 8].map(c => [0, 1, 2].map(i => M[b * 16 + c + i]))), J = JOINT.map((v, b) => at(M, b, v));
-    return { q: PAR.map((p, b) => quat(p < 0 ? R[b] : mm(tp(R[p]), R[b]))), j: PAR.map((p, b) => p < 0 ? J[b] : app(tp(R[p]), sub(J[b], J[p]))), low: lowest(M) };
-  }
-  /* prépare un passage depuis la pose M ; « turn » : ampleur du demi-tour du bassin, 0 à 1 */
-  function leave(M, to) {
-    const a = joints(M), z = joints(to), axis = (q, v) => app(unquat(q), v);
-    /* demi-tour : deux chemins possibles. Le bassin passe par la position debout, les membres passent par l'avant */
-    const way = { 0: q => axis(q, [0, 1, 0])[1], 4: q => { const v = axis(q, unit(sub(EL, SH))); return v[2] + v[0] * 0.5; }, 5: q => { const v = axis(q, unit(sub(flip(EL, 1), flip(SH, 1)))); return v[2] - v[0] * 0.5; }, 10: q => axis(q, [0, -1, 0])[2], 11: q => axis(q, [0, -1, 0])[2] };
-    a.to = z.q.map((q, b) => { const d = qdot(a.q[b], q); if (way[b] && Math.abs(d) < 0.5) return way[b](slerp(a.q[b], q, 0.5)) >= way[b](slerp(a.q[b], neg(q), 0.5)) ? q : neg(q); return d < 0 ? neg(q) : q; });
-    a.turn = Math.acos(Math.min(1, Math.abs(qdot(a.q[0], z.q[0])))) * 2 / Math.PI; return a;
-  }
-  /* pose intermédiaire k (0 à 1) entre « a » (donné par leave) et la pose « to », qui peut bouger entre-temps */
-  function between(a, to, k, out) {
-    const z = joints(to), R = [], J = []; a.to = z.q.map((q, b) => qdot(q, a.to[b]) < 0 ? neg(q) : q);
-    for (let b = 0; b < 16; b++) {
-      const p = PAR[b], r = unquat(slerp(a.q[b], a.to[b], k)), j = add(a.j[b], mul(sub(z.j[b], a.j[b]), k)); R[b] = p < 0 ? r : mm(R[p], r); J[b] = p < 0 ? j : add(J[p], app(R[p], j));
-      const t = sub(J[b], app(R[b], JOINT[b])), o = b * 16; for (let c = 0; c < 3; c++) { for (let i = 0; i < 3; i++) out[o + c * 4 + i] = R[b][c][i]; out[o + c * 4 + 3] = 0; } out[o + 12] = t[0]; out[o + 13] = t[1]; out[o + 14] = t[2]; out[o + 15] = 1;
-    }
-    const lift = Math.min(a.low, z.low, 2) - lowest(out); if (lift > 0) for (let b = 0; b < 16; b++) out[b * 16 + 13] += lift; return out;
   }
 
   /* ---------- Matériel : cylindres, boîtes et boules. k = 1 : charge (ambre), 0 : support ---------- */
@@ -287,5 +247,6 @@ const Moves = (() => {
     };
   }
 
-  return { MOVES, solve, leave, between, bind, clockOf, extent, idle, GESTURES, rest: () => solve({ p: PEL, A: { a: [sub(EL, SH), sub(WR, EL)] }, F: { a: [sub(KN, HIP), sub(AN, KN)], f: [0, 0] } }).M };
-})();
+  return { MOVES, solve, bind, clockOf, extent, idle, GESTURES, rest: () => solve({ p: PEL, A: { a: [sub(EL, SH), sub(WR, EL)] }, F: { a: [sub(KN, HIP), sub(AN, KN)], f: [0, 0] } }).M };
+};
+let Moves = Rig();

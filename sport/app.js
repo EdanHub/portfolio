@@ -79,7 +79,7 @@ function placeTags() {
 }
 function paintBody() {
   if (!body || ui.demo) return;
-  evolve();
+  body.shape(S.prof.sex); evolve();
   const sc = ui.screen, wide = innerWidth >= 900;
   body.active(wide || ['body', 'run', 'end', 'hello'].includes(sc));
   body.mood(sc === 'run' && resting() ? { pant: 0.8, tired: 0.25, hips: S.active.cur % 2 ? 0 : 1 } : sc === 'end' ? { pant: 0.3 } : { tired: S.setup ? clamp01((70 - recovery().score) / 60) : 0 }); body.watch(sc === 'body' && ui.sel.size ? ui.last : null);
@@ -326,7 +326,7 @@ const F = {
   goal: () => `<div class="opts wide">${Object.entries(GOALS).map(([k, g]) => opt('goal', k, tr(g.n), S.prof.goal === k, tr(g.d))).join('')}</div>`,
   days: () => `<div class="opts even">${WEEK.map(d => `<button type="button" class="opt" data-act="day" data-v="${d}" aria-pressed="${S.prof.days.includes(d)}" aria-label="${tr(DAYS[d])}">${tr(DAYS[d]).slice(0, 2)}</button>`).join('')}</div>`,
   hour: () => `<input type="time" data-set="hour" value="${esc(S.prof.hour)}" aria-label="${t('Heure d’entraînement', 'Training time')}">`,
-  size: () => `<div class="row size"><label>${t('Poids, en kg', 'Weight, in kg')}<input type="number" inputmode="decimal" min="30" max="250" step="any" data-set="kg" value="${S.prof.kg || ''}"></label><label>${t('Taille, en cm', 'Height, in cm')}<input type="number" inputmode="numeric" min="120" max="230" data-set="cm" value="${S.prof.cm || ''}"></label></div><p class="dim small" style="margin:14px 0 8px">${t('Sexe, pour situer les charges', 'Sex, to place the loads')}</p><div class="opts even">${opt('sex', 'f', t('Femme', 'Female'), S.prof.sex === 'f')}${opt('sex', 'm', t('Homme', 'Male'), S.prof.sex === 'm')}${opt('sex', '', t('Non précisé', 'Not stated'), !S.prof.sex)}</div><div id="tips">${tips()}</div>`,
+  size: () => `<div class="row size"><label>${t('Poids, en kg', 'Weight, in kg')}<input type="number" inputmode="decimal" min="30" max="250" step="any" data-set="kg" value="${S.prof.kg || ''}"></label><label>${t('Taille, en cm', 'Height, in cm')}<input type="number" inputmode="numeric" min="120" max="230" data-set="cm" value="${S.prof.cm || ''}"></label></div><p class="dim small" style="margin:14px 0 8px">${t('Sexe, pour ton avatar et tes charges', 'Sex, for your avatar and your loads')}</p><div class="opts even">${opt('sex', 'f', t('Femme', 'Female'), S.prof.sex === 'f')}${opt('sex', 'm', t('Homme', 'Male'), S.prof.sex === 'm')}${opt('sex', '', t('Non précisé', 'Not stated'), !S.prof.sex)}</div><div id="tips">${tips()}</div>`,
   min: () => `<div class="opts even">${[20, 30, 45, 60, 75].map(m => opt('min', m, m, S.prof.min === m)).join('')}</div>`,
   notif: () => {
     const ok = canNotify(), refused = 'Notification' in window && Notification.permission === 'denied';
@@ -521,7 +521,7 @@ const ACT = {
   'go-full'() { begin(ui.brief.n, adapt(ui.brief.items, false).items, ui.brief.idx); }, 'go-light'() { begin(ui.brief.n, adapt(ui.brief.items, true).items, ui.brief.idx); },
   /* muscles hors de la zone douloureuse, les plus reposés d'abord */
   spare() { const h = heatMap(), idx = ui.brief.idx; let ms = ALL.filter(m => !Object.keys(S.pain).some(z => ZONES[z].m.includes(m)) && EXOS.some(e => usable(e) && e.p.includes(m) && !hurts(e.id))).sort((a, b) => (h[a] || 0) - (h[b] || 0)).slice(0, 6); if (!ms.length) return toast(t('Aucun exercice possible avec ton matériel, repose-toi', 'No exercise possible with your equipment, take a rest')); ms = ALL.filter(m => ms.includes(m)); const g = generate(ms), n = sessionName(ms); ui.brief = { n, items: g.items, idx, own: 1 }; briefSheet(); },
-  sex(v) { S.prof.sex = v; save(); keepScroll(render); }, size() { closeSheet(); go('prefs'); const i = $('[data-set="kg"]'); i.scrollIntoView({ block: 'center' }); i.focus(); },
+  sex(v) { S.prof.sex = v; save(); keepScroll(render); if (ui.screen === 'prefs' && innerWidth < 900) toast(t('Avatar changé, à voir sur l’écran Corps', 'Avatar changed, see it on the Body screen')); }, size() { closeSheet(); go('prefs'); const i = $('[data-set="kg"]'); i.scrollIntoView({ block: 'center' }); i.focus(); },
   'goal-drop'(v) { S.goals = S.goals.filter(g => g.id !== v); S.noGoal[v] = 1; refreshGoals(); save(); keepScroll(render); },
   'goal-add'() { const l = [...new Set(inOrder().reverse().flatMap(s => s.ex.map(x => x.id)))].filter(id => !S.goals.some(g => g.id === id)).map(makeGoal).filter(Boolean); openSheet(t('Ajouter un objectif', 'Add a goal'), l.length ? `<ul class="exos">${l.map(g => `<li><b>${tr(EXO[g.id].n)}</b>${btn('goal-set', t('Choisir', 'Choose'), 'txt', `data-v="${g.id}"`)}<span class="dim">${setText(g.id, g)} ${t('dans 8 semaines', 'in 8 weeks')}</span></li>`).join('')}</ul>` : `<p class="dim">${t('Tous tes exercices ont déjà un objectif.', 'All your exercises already have a goal.')}</p>`); },
   'goal-set'(v) { const g = makeGoal(v); if (g) { S.goals.push(g); delete S.noGoal[v]; save(); } closeSheet(); keepScroll(render); },
@@ -620,7 +620,9 @@ async function takeIn(d) {
 let reg = null, checked = 0;
 function checkUpdate() { if (!reg) return; checked = Date.now(); reg.update().catch(() => {}); const c = navigator.serviceWorker.controller; if (c) c.postMessage('version'); }
 function applyUpdate() {
-  if (!ui.next || ['run', 'end', 'hello'].includes(ui.screen) || sheet.open || Tour.on() || (!document.hidden && ui.sel.size) || /^(INPUT|SELECT)$/.test(document.activeElement.tagName)) return;
+  /* séance restée ouverte : on attend que l'appli passe en arrière-plan sans chrono en cours, la séance reprend où elle en était */
+  const pausedRun = ui.screen === 'run' && document.hidden && S.active && !S.active.timer;
+  if (!ui.next || (['run', 'end', 'hello'].includes(ui.screen) && !pausedRun) || sheet.open || Tour.on() || (!document.hidden && ui.sel.size) || /^(INPUT|SELECT)$/.test(document.activeElement.tagName)) return;
   const k = 'surchauffe.maj'; try { if (sessionStorage.getItem(k) === String(ui.next)) return; sessionStorage.setItem(k, ui.next); } catch (e) { return; }      /* un seul essai par version, pas de boucle */
   save(); location.reload();
 }
@@ -650,7 +652,7 @@ ui.screen = !S.setup ? 'hello' : S.active ? 'run' : 'body'; render(); whatsNew()
 /* sauvegarde principale absente ou illisible : on reprend la dernière copie */
 if (!found) Vault.latest().then(c => { if (!c || S.setup) return; S = adopt(migrate(JSON.parse(c.data))); save(); checkStreak(); XP.set(S.xp); go(S.active ? 'run' : 'body'); toast(t('Progression retrouvée à partir d’une copie', 'Progress recovered from a copy')); }).catch(e => console.error(e));
 requestAnimationFrame(() => setTimeout(() => {
-  try { body = Body.create($('#body'), { still, onFrame: placeTags, onPick(m) { if (ui.demo || ui.screen !== 'body') return; unpeek(); ui.sel.has(m) ? ui.sel.delete(m) : ui.sel.add(m); ui.last = ui.sel.has(m) ? m : null; buzz(12); const x = $('.tray .opts').scrollLeft; render(); $('.tray .opts').scrollLeft = x; Tour.picked(); } }); } catch (e) { console.error(e); }
+  try { body = Body.create($('#body'), { still, sex: S.prof.sex, onFrame: placeTags, onPick(m) { if (ui.demo || ui.screen !== 'body') return; unpeek(); ui.sel.has(m) ? ui.sel.delete(m) : ui.sel.add(m); ui.last = ui.sel.has(m) ? m : null; buzz(12); const x = $('.tray .opts').scrollLeft; render(); $('.tray .opts').scrollLeft = x; Tour.picked(); } }); } catch (e) { console.error(e); }
   if (!body) { $('#stage').innerHTML = `<p class="dim" style="padding:20px">${t('La 3D n’est pas disponible ici. Utilise la liste des muscles.', '3D is not available here. Use the muscle list.')}</p><div id="over" hidden></div>`; return; }
   window.body3d = body; render(); evolve(true); aim(); body.scan(); if (S.notice) wake(); if (S.setup && ui.screen === 'body') Tour.start('home');
 }, 30));

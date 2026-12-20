@@ -1,7 +1,11 @@
 /* Numéro de version, lu par l'appli et par sw.js. À CHAQUE PUBLICATION : augmenter APP, sinon les téléphones
    gardent l'ancienne version. NEWS : ce qui est annoncé une fois après la mise à jour (facultatif). */
-self.APP = 7;
+self.APP = 8;
 self.NEWS = {
+  8: [
+    ['Changer d’exercice ne déforme plus le personnage : l’hologramme se dissout et se reforme directement dans le nouveau mouvement.', 'Changing exercise no longer distorts the character: the hologram dissolves and forms again straight into the new move.'],
+    ['Trois avatars : femme, homme, ou neutre si tu ne précises pas. Le choix est dans Réglages, sous Poids et taille.', 'Three avatars: female, male, or neutral if not stated. Choose in Settings, under Weight and height.']
+  ],
   7: [
     ['Hologramme refait : muscles en relief, lueur, projecteur et anneau de scan. Les tranches du corps ne sautent plus.', 'New hologram: defined muscles, glow, projector and scanning ring. Body slices no longer jump around.'],
     ['Programme a maintenant une feuille de route : tes blocs, tes séances et tes objectifs, semaine par semaine.', 'Programme now has a roadmap: your blocks, sessions and goals, week by week.']
