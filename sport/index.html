@@ -22,8 +22,8 @@
 <body>
 <!-- Page autonome : volontairement reliée à aucune autre page du site.
      version.js : numéro à augmenter à chaque publication ; vault.js : copies de sécurité ; data.js : exercices ; core.js : règles et données ; track.js : analyse et points faibles ;
-     coach.js : gabarit, charges, objectifs, récupération ; moves.js : mouvements animés ; body.js : corps 3D ;
-     xp.js : barre d'XP ; charts.js : courbes ; app.js : écrans ; sw.js : hors ligne -->
+     coach.js : gabarit, charges, objectifs, récupération ; cycle.js : matériel, blocs et évolutions du programme ; moves.js : mouvements et vie du personnage ; body.js : corps 3D ;
+     xp.js : barre d'XP ; charts.js : courbes ; tour.js : tutoriel ; app.js : écrans ; sw.js : hors ligne -->
 <div id="app" data-screen="body">
   <header id="hud"></header>
   <div id="stage"><canvas id="body" role="img"></canvas><div id="over"></div></div>
@@ -31,6 +31,7 @@
   <nav id="nav"></nav>
 </div>
 <dialog id="sheet" tabindex="-1" aria-labelledby="sheet-title"></dialog>
+<div id="tour" role="dialog" aria-labelledby="tour-t" hidden></div>
 <div id="toast" role="status"></div>
 <input type="file" id="file" accept="application/json,.json" hidden>
 <script src="version.js"></script>
@@ -39,10 +40,12 @@
 <script src="vault.js"></script>
 <script src="track.js"></script>
 <script src="coach.js"></script>
+<script src="cycle.js"></script>
 <script src="moves.js"></script>
 <script src="body.js"></script>
 <script src="xp.js"></script>
 <script src="charts.js"></script>
+<script src="tour.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

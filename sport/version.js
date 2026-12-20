@@ -1,9 +1,10 @@
 /* Numéro de version, lu par l'appli et par sw.js. À CHAQUE PUBLICATION : augmenter APP, sinon les téléphones
    gardent l'ancienne version. NEWS : ce qui est annoncé une fois après la mise à jour (facultatif). */
-self.APP = 4;
+self.APP = 5;
 self.NEWS = {
-  4: [
-    ['Les mises à jour s’installent toutes seules, sans toucher à ta progression.', 'Updates now install themselves, without touching your progress.'],
-    ['Une copie de ta progression est gardée chaque jour, et avant chaque mise à jour. Tu les retrouves dans Réglages.', 'A copy of your progress is kept every day, and before each update. Find them in Settings.']
+  5: [
+    ['Ton double prend vie : il respire, bouge, réagit, et sa tête est brouillée pour que ce soit toi.', 'Your double comes alive: it breathes, moves, reacts, and its head is scrambled so it can be you.'],
+    ['Les quêtes de la semaine sont sur l’accueil, et ton matériel se change en un appui.', 'Weekly quests are on the home screen, and equipment switches in one tap.'],
+    ['Ton programme évolue quand un exercice stagne. Tout s’explique et s’annule dans Programme.', 'Your programme evolves when an exercise stalls. Everything is explained and can be undone in Programme.']
   ]
 };

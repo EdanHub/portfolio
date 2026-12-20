@@ -2,7 +2,7 @@
    donc aussi vite sans réseau, et ne mélange jamais deux versions. Le numéro vient de version.js. */
 importScripts('version.js');
 const CACHE = 'surchauffe-' + APP, FONTS = 'surchauffe-polices';
-const FILES = ['./', 'app.css', 'version.js', 'data.js', 'core.js', 'vault.js', 'track.js', 'coach.js', 'moves.js', 'body.js', 'xp.js', 'charts.js', 'app.js', 'site.webmanifest', '../assets/icons/sport-icon-192.png?v=4'];
+const FILES = ['./', 'app.css', 'version.js', 'data.js', 'core.js', 'vault.js', 'track.js', 'coach.js', 'cycle.js', 'moves.js', 'body.js', 'xp.js', 'charts.js', 'tour.js', 'app.js', 'site.webmanifest', '../assets/icons/sport-icon-192.png?v=4'];
 /* le numéro dans l'adresse évite de recevoir un ancien fichier gardé en route ; un seul échec annule toute l'installation */
 const grab = (c, f) => fetch(f + (f.includes('?') ? '&' : '?') + 'maj=' + APP, { cache: 'reload' }).then(r => { if (!r.ok) throw new Error(f); return c.put(f, r); });
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => Promise.all(FILES.map(f => grab(c, f)))).then(() => self.skipWaiting())));

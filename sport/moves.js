@@ -69,7 +69,7 @@ const Moves = (() => {
   function solve(pose) {
     const M = new Float32Array(256), J = { hand: [], foot: [], sh: [], el: [], knee: [] };
     const put = (b, R, at, from) => { const t = sub(at, app(R, from)), o = b * 16; for (let c = 0; c < 3; c++) { M[o + c * 4] = R[c][0]; M[o + c * 4 + 1] = R[c][1]; M[o + c * 4 + 2] = R[c][2]; } M[o + 12] = t[0]; M[o + 13] = t[1]; M[o + 14] = t[2]; M[o + 15] = 1; };
-    const s = pose.s || [0, 0, 0], Rp = rot(...(pose.r || [])), lum = add(pose.p, app(Rp, sub(LUM, PEL))), Rl = mm(Rp, rot(...s.map(v => v * 0.45))), che = add(lum, app(Rl, sub(CHE, LUM))), Rc = mm(Rl, rot(...s.map(v => v * 0.55))), nec = add(che, app(Rc, sub(NEC, CHE))), Rh = mm(Rc, rot(pose.n || 0, pose.ny || 0));
+    const s = pose.s || [0, 0, 0], Rp = rot(...(pose.r || [])), lum = add(pose.p, app(Rp, sub(LUM, PEL))), Rl = mm(Rp, rot(...s.map(v => v * 0.45))), che = add(lum, app(Rl, sub(CHE, LUM))), Rc = mm(Rl, rot(...s.map(v => v * 0.55))), nec = add(che, app(Rc, sub(NEC, CHE))), Rh = mm(Rc, rot(pose.n || 0, pose.ny || 0, pose.nz || 0));
     put(0, Rp, pose.p, PEL); put(1, Rl, lum, LUM); put(2, Rc, che, CHE); put(3, Rh, nec, NEC); J.che = che; J.pel = pose.p; J.R = Rc; J.head = add(nec, app(Rh, [0, 18, 0]));
     for (let i = 0; i < 2; i++) {
       const A = Array.isArray(pose.A) ? pose.A[i] : pose.A, F = Array.isArray(pose.F) ? pose.F[i] : pose.F, sh0 = add(che, app(Rc, sub(flip(SH, i), CHE)));
@@ -217,5 +217,34 @@ const Moves = (() => {
     if (still) return { t: x < T / 2 ? 0 : 1, k: x < T / 2 ? 1 : 0, e: 0.8 };
     const t = x < a ? ez(x / a) : x < a + rest ? 1 : x < a + rest + b ? 1 - ez((x - a - rest) / b) : 0, k = x < a + rest * 0.6 ? 0 : x < T - rest * 0.4 ? 1 : 0; return { t, k, e: (k === 0) === !!d.con ? 1 : 0.6 };
   }
-  return { MOVES, solve, bind, clockOf, extent, rest: () => solve({ p: PEL, A: { a: [sub(EL, SH), sub(WR, EL)] }, F: { a: [sub(KN, HIP), sub(AN, KN)], f: [0, 0] } }).M };
+  /* ---------- Au repos : le personnage vit ----------
+     Il respire, change de jambe d'appui, regarde autour de lui et fait un geste de temps en temps.
+     Un geste dure d secondes ; f(q, k) reçoit l'avancée q (0 à 1) et son intensité k (monte puis redescend).
+     L, R : bras gauche et droit [bras, avant-bras] ; n, ny, nz : tête ; s : dos ; y, x : bassin ; up : épaules */
+  const LOOSE = [[0.25, -0.96, -0.02], [0.1, -0.95, 0.3]], HIPS = [[0.78, -0.58, -0.3], [-0.74, -0.46, 0.5]], sn = (q, n = 1) => Math.sin(q * n * 2 * Math.PI);
+  const GESTURES = {
+    roll: { d: 3.4, f: q => ({ up: [2.6 + 2.6 * sn(q, 2), 2.6 + 2.6 * sn(q, 2)], s: [4 * Math.cos(q * 4 * Math.PI), 0, 0], n: -4 }) },
+    hand: { d: 4.4, f: q => ({ R: [[0.2, -0.86, 0.42], [-0.34, 0.42 + 0.1 * sn(q, 3), 0.84]], n: 20, ny: -16, s: [4, -5, 0] }) },
+    flex: { d: 4.2, f: q => ({ L: [[0.95, 0.1, 0.22], [-0.74 + 0.1 * sn(q, 4), 0.7, 0.16]], ny: 34, n: -2, s: [0, 8, -3] }) },
+    shake: { d: 3, f: q => ({ L: [[0.36, -0.92, 0.1], [0.3 + 0.28 * sn(q, 11), -0.9, 0.28]], R: [[0.36, -0.92, 0.1], [0.3 - 0.28 * sn(q, 11), -0.9, 0.28]], y: -1.6 * Math.abs(sn(q, 5)), s: [3, 0, 3 * sn(q, 5)] }) },
+    neck: { d: 4.4, f: q => ({ nz: 17 * sn(q, 1), n: 9 * Math.cos(q * 2 * Math.PI) - 4, up: [1, 1] }) },
+    guard: { d: 4.4, f: q => { const jab = (a, b) => Math.max(0, Math.sin(Math.max(0, Math.min(1, (q - a) / (b - a))) * Math.PI)), l = jab(0.34, 0.46), r = jab(0.5, 0.64), arm = j => [[0.34 * (1 - j), -0.8 + 0.78 * j, 0.5 + 0.5 * j], [-0.2 + 0.1 * j, 0.78 * (1 - j) - 0.02, 0.46 + 0.5 * j]]; return { L: arm(l), R: arm(r), y: -3 + 1.1 * sn(q, 7), x: 1.6 * sn(q, 3.5), s: [9, -16 * l + 18 * r, 0], n: -7, up: [2, 2] }; } },
+    wave: { d: 3.4, f: q => ({ R: [[0.78, -0.3, 0.5], [0.16 + 0.34 * sn(q, 4), 0.94, 0.26]], nz: -5, ny: -6, s: [0, 0, -2] }) },
+    win: { d: 3.8, f: q => ({ L: [[0.96, 0.12 + 0.06 * sn(q, 4), 0.16], [-0.72, 0.7, 0.12]], R: [[0.96, 0.12 + 0.06 * sn(q, 4), 0.16], [-0.72, 0.7, 0.12]], y: -1 + 0.9 * sn(q, 4), n: -9, s: [-5, 0, 0] }) }
+  };
+  /* o : s temps, b phase de la respiration, tired 0 à 1, hips mains sur les hanches 0 à 1, spin élan quand on le fait tourner,
+     look [tête bas, tête côté], g { k nom du geste, q avancée } */
+  function idle({ s, b, tired = 0, hips = 0, spin = 0, look = [0, 0], g = null }) {
+    const br = Math.sin(b), side = Math.tanh(2.6 * Math.sin(s * 0.36)), mix = (a, c, k) => a.map((v, i) => v + (c[i] - v) * k), w2 = Math.sin(s * 0.83 + 1.3), w3 = Math.sin(s * 0.37);
+    const G = g && GESTURES[g.k], q = G ? g.q : 0, k = G ? smooth(0, 0.16, q) * smooth(1, 0.82, q) : 0, v = G ? G.f(q) : {}, gs = v.s || [0, 0, 0], up = v.up || [0, 0];
+    const arm = i => { const m = i ? -1 : 1, h = HIPS.map((x, j) => mix(LOOSE[j], x, hips)), lag = 0.05 * Math.sin(s * 0.9 + i * 1.7) + 0.03 * br, sw = spin * 0.16, a = [[h[0][0] + Math.abs(sw) * 0.8 - m * side * 0.03, h[0][1], h[0][2] + lag + m * sw], [h[1][0] + Math.abs(sw) * 0.5, h[1][1], h[1][2] + lag * 1.6 + m * sw * 1.3]], to = i ? v.R : v.L; return { a: to ? a.map((x, j) => mix(x, to[j], k)) : a, c: 1, up: 0.8 * br * (1 + tired) - 1.6 * tired + up[i] * k }; };
+    return {
+      p: [side * 2.3 + k * (v.x || 0), 92.1 - 0.7 * tired + 0.15 * br + k * (v.y || 0), -0.6 - tired], r: [1 + 2 * tired, 3 * w3 - spin * 3, side * 2.4],
+      s: [1.5 - 1.8 * br * (1 + tired * 0.6) + 11 * tired + gs[0] * k, -4 * w3 + 2 * w2 - spin * 7 + gs[1] * k, -side * 3.4 + gs[2] * k],
+      n: 1.2 * br + 2.5 * w2 + 9 * tired + look[0] + k * (v.n || 0), ny: (9 * w3 + 7 * w2) * (1 - k) * (look[1] ? 0.3 : 1) - spin * 10 + look[1] + k * (v.ny || 0), nz: side * 1.6 + k * (v.nz || 0),
+      A: [arm(0), arm(1)], F: [{ g: [10.6, 9, 1.4], e: [0.16, 0, 1], f: [0, 9] }, { g: [11.6, 9, -3.6], e: [0.22, 0, 1], f: [0, 14] }]
+    };
+  }
+
+  return { MOVES, solve, bind, clockOf, extent, idle, GESTURES, rest: () => solve({ p: PEL, A: { a: [sub(EL, SH), sub(WR, EL)] }, F: { a: [sub(KN, HIP), sub(AN, KN)], f: [0, 0] } }).M };
 })();

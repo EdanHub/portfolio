@@ -142,9 +142,18 @@ dialog header { display: flex; justify-content: space-between; align-items: cent
 .tips { line-height: 1.4; } dl.tips:not(:empty) { margin-top: 16px; } .tips dt { font-weight: 600; } .tips dd { margin: 0 0 12px; color: var(--dim); }
 .brief { margin-bottom: 8px; } .brief button { display: flex; width: 100%; gap: 10px; align-items: baseline; min-height: 44px; padding: 9px 0; line-height: 1.3; } .brief .dim { flex: 0 0 92px; font-size: 14px; } .brief b { font-weight: 600; min-width: 0; }
 .st { font-variant-numeric: tabular-nums; color: var(--ice); } .st.is-easy { color: var(--amber); } .st.is-rest { color: var(--hot); }
+.brief.duo { display: flex; gap: 16px; margin-top: -8px; } .brief.duo button { display: block; width: auto; flex: 1 1 auto; } .brief.duo button + button { flex: 0 0 auto; text-align: right; } .brief.duo .dim { display: block; } .brief .amb { color: var(--amber); }
+.quests { display: block; width: 100%; padding: 0 0 12px; line-height: 1.3; } .quests > .row > b { font-weight: 600; } .q3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 8px; } .q3 .num { font-size: 26px; } .q3 small { font-size: 16px; color: var(--dim); } .q3 .bar { margin: 5px 0 4px; } .q3 em { font-style: normal; font-size: 14px; font-stretch: 84%; color: var(--dim); white-space: nowrap; } .q3 .done .num, .q3 .done small { color: var(--amber); }
+#nav button { position: relative; } .dot { position: absolute; top: 9px; right: calc(50% - 46px); width: 7px; height: 7px; border-radius: 50%; background: var(--amber); }
+.block { margin-bottom: 18px; } .block b { font-weight: 600; } .block .segs { margin: 8px 0; }
+.evo { border-left: 3px solid var(--amber); padding: 2px 0 2px 14px; margin-bottom: 20px; } .evo p { margin: 6px 0 12px; line-height: 1.4; } .alt.yes { border-color: var(--amber); color: var(--amber); } .gear { margin-bottom: 8px; }
 .target { margin-top: 8px; line-height: 1.35; } .target b { font-weight: 600; font-size: 18px; } .to .num { font-size: 30px; margin-left: 12px; }
 .effort { margin: 14px 0; } .effort p { margin-bottom: 8px; }
 .size label { flex: 1; min-width: 0; font-size: 14px; color: var(--dim); } .size input { display: block; width: 100%; margin-top: 4px; color: var(--ink); }
+
+/* ---------- Tutoriel ---------- */
+#tour { position: fixed; inset: 0; z-index: 10; pointer-events: none; } #tour .veil { position: absolute; inset: 0; background: rgb(4 6 11 / .78); pointer-events: auto; } #tour [data-act] { pointer-events: auto; } #tour .say:focus { outline: 0; } #tour .spot { position: absolute; border: 2px solid var(--ice); transition: all .25s cubic-bezier(.2, .8, .2, 1); }
+#tour .say { position: absolute; width: min(340px, calc(100vw - 24px)); background: var(--lift); border: 1px solid var(--edge); padding: 14px 16px; pointer-events: auto; line-height: 1.4; } #tour h2 { margin: 2px 0 6px; } #tour .row { margin-top: 10px; } #tour .row .alt { flex: 0 1 auto; min-width: 120px; }
 
 #app[data-screen="run"] ~ #toast { bottom: auto; top: calc(14px + env(safe-area-inset-top)); }
 
@@ -157,5 +166,6 @@ dialog header { display: flex; justify-content: space-between; align-items: cent
   #app #hud canvas.xp { grid-row: 2; width: 270px; margin: -14px 0 0; } .vit, .peek { left: 36px; top: 150px; } .tray .opts { flex-wrap: wrap; } .callout, .flip { bottom: 28px; } .callout { left: 36px; } .flip { right: 36px; }
   #over .phase { left: 36px; bottom: 28px; } #toast { bottom: 40px; } dialog { margin: auto; border: 1px solid var(--edge); max-height: 86dvh; }
 }
+@media (max-height: 740px) and (max-width: 899px) { #app[data-screen="body"] .streak .num { font-size: 56px; } #app[data-screen="body"] #hud { padding-top: 10px; } .vit span:nth-child(n + 4), .tray > .brief:has(+ .duo) { display: none; } .tray > .brief:has(.amb) { display: block; } .brief.duo { margin-top: 0; } .tray .opts { margin-bottom: 10px; } }
 @media (max-height: 700px) and (max-width: 899px) { .clock { padding: 0 0 4px; } .clock .num { font-size: 60px; margin: 4px 0 8px; } .effort { margin: 8px 0; } h1 { font-size: 29px; } .dial button { height: 64px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }

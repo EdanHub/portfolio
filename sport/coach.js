@@ -189,7 +189,7 @@ function recovery() {
   const f = S.feel && S.feel.d === iso() ? S.feel.v : null; if (f === 'tired') add(22, t('Tu te sens fatigué aujourd’hui.', 'You feel tired today.'), t('Version allégée, sans aller à l’échec.', 'Light version, no sets to failure.')); if (f === 'empty') add(60, t('Tu te sens vidé aujourd’hui.', 'You feel drained today.'), t('Repose-toi, ta série est protégée.', 'Rest, your streak is protected.'));
   Object.keys(S.pain).forEach(z => add(10, t(`Douleur signalée : ${tr(ZONES[z].n).toLowerCase()}.`, `Pain reported: ${tr(ZONES[z].n).toLowerCase()}.`), t('Les exercices qui la sollicitent sont retirés.', 'Exercises that load it are removed.')));
   if (eased()) risk *= 0.6; const score = Math.round(100 - Math.min(95, risk)), state = score < 45 ? 'rest' : score < 72 ? 'easy' : 'go';
-  return { score, state, ratio, week, base, why: why.sort((a, b) => b.p - a.p), known: age >= 21 && l.length >= 6 };
+  return { score, state, ratio, week, base, why: why.sort((a, b) => b.p - a.p), known: age >= 21 && l.length >= 6, hard };
 }
 /* charge d'entraînement par semaine, 10 semaines au plus */
 function weeklyLoad() { const l = inOrder(), now = monday(iso()), out = []; if (!l.length) return out; let w = monday(l[0].date); if (w < addDays(now, -63)) w = addDays(now, -63); for (; w <= now; w = addDays(w, 7)) { const end = addDays(w, 6); out.push({ d: w, v: l.reduce((n, s) => s.date >= w && s.date <= end ? n + loadUnits(s) : n, 0), now: w === now }); } return out; }
@@ -199,6 +199,6 @@ const canRest = () => Object.keys(S.rests).filter(d => d > addDays(iso(), -7)).l
 /* adapte une séance à l'état du jour : exercices douloureux remplacés, séries réduites */
 function adapt(items, easy) {
   const out = [], gone = [];
-  items.forEach(i => { let it = Object.assign({}, i); if (hurts(i.ex)) { const alt = swaps(i.ex, items.map(x => x.ex).concat(out.map(x => x.ex))).find(x => !hurts(x.id)); if (!alt) { gone.push(i.ex); return; } gone.push(i.ex); it = prescribe(alt, i.sets); } if (easy) { it.sets = Math.max(2, Math.round(it.sets * 0.6)); it.easy = 1; } out.push(it); });
+  items.forEach(i => { let it = Object.assign({}, i); if (hurts(i.ex) || !usable(EXO[i.ex])) { const alt = swaps(i.ex, items.map(x => x.ex).concat(out.map(x => x.ex))).find(x => !hurts(x.id)); if (!alt) { gone.push(i.ex); return; } gone.push(i.ex); it = prescribe(alt, i.sets); } if (easy) { it.sets = Math.max(2, Math.round(it.sets * 0.6)); it.easy = 1; } out.push(it); });
   return { items: out, gone };
 }

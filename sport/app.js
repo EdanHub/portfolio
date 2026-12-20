@@ -21,7 +21,7 @@ const dose = i => { const s = suggest(i), e = EXO[i.ex]; return `<span class="q"
 /* nom d'exercice qui ouvre la démonstration ; from : d'où l'on vient, pour y revenir */
 const exoName = (id, sub, from = '') => `<button type="button" class="nm" data-act="demo" data-v="${id}" data-from="${from}"><b>${tr(EXO[id].n)}</b><span class="dim">${sub}</span></button>`;
 
-const exoList = (items, act, from) => `<ul class="exos">${items.map((i, k) => `<li>${exoName(i.ex, names(EXO[i.ex].p), from)}${dose(i)}${act ? btn(act, t('Changer', 'Swap'), 'txt small', `data-v="${k}" aria-label="${t('Changer', 'Swap')} ${esc(tr(EXO[i.ex].n))}"`) : ''}</li>`).join('')}</ul>`;
+const exoList = (items, act, from) => `<ul class="exos">${items.map((i, k) => `<li>${exoName(i.ex, blocked(i) ? t('Impossible avec ton matériel, sera retiré', 'Not possible with your equipment, will be left out') : names(EXO[i.ex].p), from)}${dose(i)}${act ? btn(act, t('Changer', 'Swap'), 'txt small', `data-v="${k}" aria-label="${t('Changer', 'Swap')} ${esc(tr(EXO[i.ex].n))}"`) : ''}</li>`).join('')}</ul>`;
 
 let toastT = 0;
 function toast(msg) { const e = $('#toast'); e.textContent = msg; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), 3200); }
@@ -70,7 +70,9 @@ function placeTags() {
   const W = over.clientWidth, H = over.clientHeight, svg = $('.leads', over); if (!svg) return; let low = -99;
   ui.tags.forEach((m, i) => {
     const e = over.querySelector(`[data-tag="${m}"]`), ln = svg.children[i], q = body.locate(m, 1); if (!e || !q) return;
-    const x = Math.min(W - e.offsetWidth - 20, W / 2 + H * 0.3), y = Math.max(low + e.offsetHeight + 6, Math.min(H - 46 - (ui.tags.length - i) * (e.offsetHeight + 6), q.y - 22)); low = y;
+    /* petit écran : seules les étiquettes qui tiennent au-dessus de « Voir le dos » restent */
+    const eh = e.offsetHeight + 6, fit = Math.max(1, Math.min(ui.tags.length, Math.floor((H - 46) / eh))), off = i >= fit; e.style.visibility = ln.style.visibility = off ? 'hidden' : ''; if (off) return;
+    const x = Math.min(W - e.offsetWidth - 20, W / 2 + H * 0.3), y = Math.max(0, low + eh, Math.min(H - 46 - (fit - i) * eh, q.y - 22)); low = y;
     e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; e.classList.toggle('back', !q.seen);
     ln.setAttribute('d', `M${(x - 5).toFixed(1)} ${(y + 13).toFixed(1)}H${Math.max(q.x + 4, x - 20).toFixed(1)}L${q.x.toFixed(1)} ${q.y.toFixed(1)}`); ln.style.opacity = q.seen ? 1 : 0;
   });
@@ -80,6 +82,7 @@ function paintBody() {
   evolve();
   const sc = ui.screen, wide = innerWidth >= 900;
   body.active(wide || ['body', 'run', 'end', 'hello'].includes(sc));
+  body.mood(sc === 'run' && resting() ? { pant: 0.8, tired: 0.25, hips: S.active.cur % 2 ? 0 : 1 } : sc === 'end' ? { pant: 0.3 } : { tired: S.setup ? clamp01((70 - recovery().score) / 60) : 0 }); body.watch(sc === 'body' && ui.sel.size ? ui.last : null);
   if (sc === 'run' && S.active) {
     const done = {}, plan = {}; S.active.items.forEach(i => { const e = EXO[i.ex], add = (o, n) => { e.p.forEach(m => { o[m] = (o[m] || 0) + n; }); e.s.forEach(m => { o[m] = (o[m] || 0) + n * 0.4; }); }; add(done, i.log.length); add(plan, Math.max(i.sets, i.log.length)); });
     const h = {}; Object.keys(plan).forEach(m => { const x = done[m] / plan[m]; h[m] = x ? 0.2 + 0.8 * x * Math.min(1, plan[m] / 3) : 0; }); if (!resting()) lit(S.active.items[S.active.cur].ex, h);
@@ -101,12 +104,15 @@ function aim() {
 
 /* ---------- Affichage ---------- */
 const SCREENS = {};
-function go(screen) { ui.screen = screen; render(); view.scrollTop = 0; aim(); if (ui.next) setTimeout(applyUpdate, 0); }
+function go(screen) {
+  /* en quittant les réglages : le programme suit les nouveaux jours, la durée et le niveau */
+  if (ui.screen === 'prefs' && screen !== 'prefs' && S.plan && S.prof.auto && S.plan.sig !== planSig()) { applyEvos(evolutions().filter(x => x.id === 'setup')); toast(t('Programme adapté à tes réglages', 'Programme adapted to your settings')); }
+  ui.screen = screen; render(); view.scrollTop = 0; aim(); if (ui.next) setTimeout(applyUpdate, 0); }
 function render() {
   if (ui.screen !== 'end') XP.set(S.xp);
   app.dataset.screen = ui.screen; app.dataset.step = ui.step; over.innerHTML = '';
-  $('#hud').innerHTML = hud(); $('#nav').innerHTML = [['body', t('Corps', 'Body')], ['plan', t('Programme', 'Programme')], ['stats', t('Progression', 'Progress')], ['prefs', t('Réglages', 'Settings')]].map(([k, l]) => `<button type="button" data-act="tab" data-v="${k}" ${ui.screen === k ? 'aria-current="page"' : ''}>${l}</button>`).join('');
-  view.innerHTML = SCREENS[ui.screen](); paintBody(); badge();
+  $('#hud').innerHTML = hud(); $('#nav').innerHTML = [['body', t('Corps', 'Body')], ['plan', t('Programme', 'Programme')], ['stats', t('Progression', 'Progress')], ['prefs', t('Réglages', 'Settings')]].map(([k, l]) => `<button type="button" data-act="tab" data-v="${k}" ${ui.screen === k ? 'aria-current="page"' : ''}>${l}${k === 'plan' && S.setup && pending().length ? `<i class="dot" aria-label="${t('évolution proposée', 'evolution suggested')}"></i>` : ''}</button>`).join('');
+  view.innerHTML = SCREENS[ui.screen](); paintBody(); badge(); Tour.place();
 }
 function deadline() {
   if (S.paused) return [t('En pause', 'Paused'), false];
@@ -143,15 +149,23 @@ SCREENS.body = () => {
     return `<div class="tray">${chips}<div class="picked"><b>${esc(tr(sessionName(ms)))}</b>${tired.length ? `<br><span class="dim small">${t('Encore chaud : ', 'Still warm: ') + names(tired)}</span>` : ''}</div><div class="row">${btn('clear', t('Effacer', 'Clear'))}<div style="flex:3">${btn('make', t('Créer la séance', 'Build the session'), 'go')}</div></div></div>`;
   }
   const d = S.plan && S.plan.days[S.plan.idx];
-  return `<div class="tray">${S.sessions.length ? briefLine(d) : `<h2>${t('Touche les muscles à faire chauffer', 'Tap the muscles to heat up')}</h2>`}${chips}${S.active ? btn('resume', t('Reprendre la séance en cours', 'Resume your session'), 'go') : d ? btn('next', `<span>${t('Lancer : ', 'Start: ') + tr(d.n)}<br><small>${d.items.length} ${t('exercices', 'exercises')}, ${estimate(d.items)} min</small></span>`, 'go') : btn('plan-sheet', t('Créer mon programme', 'Build my programme'), 'go')}</div>`;
+  return `<div class="tray">${quests()}${S.sessions.length ? briefLine(d) : `<div class="brief duo"><button type="button" data-act="plan-sheet"><span class="dim">${t('Séance', 'Session')}</span><b>${t('Touche un muscle', 'Tap a muscle')}</b></button>${gearLine()}</div>`}${chips}${S.active ? btn('resume', t('Reprendre la séance en cours', 'Resume your session'), 'go') : d ? btn('next', `<span>${t('Lancer : ', 'Start: ') + tr(d.n)}<br><small>${d.items.length} ${t('exercices', 'exercises')}, ${estimate(d.items)} min</small></span>`, 'go') : btn('plan-sheet', t('Créer mon programme', 'Build my programme'), 'go')}</div>`;
 };
 
+/* quêtes de la semaine, toujours visibles ; le détail s'ouvre en touchant */
+const questLeft = () => daysLeft() > 1 ? t(`encore ${daysLeft()} jours`, `${daysLeft()} days left`) : t('dernier jour', 'last day');
+function quests() {
+  const q = weekContracts(), n = q.filter(c => c.done).length;
+  return `<button type="button" class="quests" data-act="quests" aria-label="${t('Quêtes de la semaine', 'Weekly quests')} : ${q.map(c => `${tr(c.n)}, ${c.v}/${c.goal}`).join('. ')}"><span class="row between"><b>${t('Quêtes de la semaine', 'Weekly quests')}</b><span class="dim small">${n === q.length ? t('toutes remplies', 'all done') : questLeft()}</span></span><span class="q3">${q.map(c => `<span class="${c.done ? 'done' : ''}"><b class="num">${c.done ? c.goal : c.v}<small>/${c.goal}</small></b>${bar(c.done ? 1 : c.v / c.goal)}<em>${tr(c.s)}</em></span>`).join('')}</span></button>`;
+}
+const gearLine = () => `<button type="button" data-act="gear"><span class="dim">${t('Matériel', 'Equipment')}</span><b>${tr(PLACES[S.prof.place])}</b></button>`;
 /* en un coup d'œil : l'objectif du jour et l'état de récupération */
 const todays = d => adapt(d.items, eased()).items;
 const meter = r => `<span class="st is-${r.state}">${r.score}</span>`;
 function briefLine(d) {
   const r = recovery(), it = d && !S.active ? todays(d) : [];
-  return `<div class="brief">${it.length ? `<button type="button" data-act="stat-tab" data-v="goals"><span class="dim">${t('Objectif', 'Goal')}</span><b>${todayAim(it)}</b></button>` : ''}<button type="button" data-act="stat-tab" data-v="form"><span class="dim">${t('Récupération', 'Recovery')}</span><b>${meter(r)} ${tr(STATE[r.state])}</b></button></div>`;
+  const ev = S.active ? [] : pending();
+  return `${ev.length ? `<div class="brief"><button type="button" data-act="tab" data-v="plan"><span class="dim">${t('Évolution', 'Evolution')}</span><b class="amb">${tr(ev[0].n)}</b></button></div>` : it.length ? `<div class="brief"><button type="button" data-act="stat-tab" data-v="goals"><span class="dim">${t('Objectif', 'Goal')}</span><b>${todayAim(it)}</b></button></div>` : ''}<div class="brief duo"><button type="button" data-act="stat-tab" data-v="form"><span class="dim">${t('Récupération', 'Recovery')}</span><b>${meter(r)} ${tr(STATE[r.state])}</b></button>${gearLine()}</div>`;
 }
 
 /* Programme */
@@ -161,10 +175,21 @@ SCREENS.plan = () => {
   let h = `<h1>${t('Programme', 'Programme')}</h1><div class="week">${cells}</div>`;
   if (!S.plan) return h + `<h2>${t('Pas encore de programme', 'No programme yet')}</h2><p class="dim" style="margin:8px 0 18px">${t(`Choisis les muscles et l’appli répartit le travail sur tes ${pl(S.prof.days.length, 'jour', 'jours')} par semaine.`, `Pick the muscles and the app spreads the work over your ${pl(S.prof.days.length, 'day', 'days')} a week.`)}</p>${btn('plan-sheet', t('Créer mon programme', 'Build my programme'), 'go')}`;
   const p = S.plan, d = p.days[p.idx];
-  h += `<div class="next"><p class="dim">${t('Prochaine séance', 'Next session')}</p><h2>${tr(d.n)}</h2>${exoList(d.items, 'plan-swap')}${btn('next', t(`Démarrer, ${estimate(d.items)} min`, `Start, ${estimate(d.items)} min`), 'go')}</div>`;
+  h += blockStrip() + evoCards();
+  h += `<div class="next"><p class="dim">${t('Prochaine séance', 'Next session')}</p><h2>${tr(d.n)}</h2>${exoList(d.items, 'plan-swap')}${gearNote()}${btn('next', t(`Démarrer, ${estimate(d.items)} min`, `Start, ${estimate(d.items)} min`), 'go')}</div>`;
   for (let k = 1; k < p.days.length; k++) { const i = (p.idx + k) % p.days.length, x = p.days[i]; h += `<details><summary>${tr(x.n)}<span class="dim">${x.items.length} ${t('exercices', 'exercises')}</span></summary><div class="inner">${exoList(x.items)}${btn('plan-pick', t('Faire celle-ci d’abord', 'Do this one first'), 'alt', `data-v="${i}"`)}</div></details>`; }
+  if (p.log && p.log.length) h += `<details><summary>${t('Ce qui a évolué', 'What has changed')}<span class="dim">${p.log.length}</span></summary><div class="inner"><ul class="exos">${p.log.map(x => `<li><b>${tr(x.n)}</b><span class="dim">${shortDay(+day(x.d))}</span></li>`).join('')}</ul>${p.prev ? btn('evo-undo', t('Annuler la dernière évolution', 'Undo the last change'), 'txt') : ''}</div></details>`;
   return h + `<div class="row" style="margin-top:20px">${btn('replan', t('Autres exercices', 'Other exercises'))}${btn('plan-sheet', t('Changer les muscles', 'Change muscles'))}</div>`;
 };
+
+/* où l'on en est dans le bloc, et ce qui vient après */
+function blockStrip() {
+  const b = blockAt(), nx = blockAt((S.plan.block || 0) + 1), len = blockLen(), w = Math.min(len, Math.max(1, blockWeeks()));
+  return `<div class="block"><div class="row between"><b>${t(`Bloc ${b.n[0].toLowerCase()}`, `${b.n[1]} block`)}</b><span class="dim small">${t(`semaine ${w} sur ${len}`, `week ${w} of ${len}`)}</span></div><div class="segs" aria-hidden="true">${Array.from({ length: len }, (_, i) => `<span><i class="${i < w ? 'on' : ''}"></i></span>`).join('')}</div><p class="dim small">${t(`${b.lo} à ${b.hi} reps en ce moment. Ensuite, bloc ${nx.n[0].toLowerCase()} : ${nx.lo} à ${nx.hi} reps.`, `${b.lo} to ${b.hi} reps for now. Then the ${nx.n[1].toLowerCase()} block: ${nx.lo} to ${nx.hi} reps.`)}</p></div>`;
+}
+const evoCards = () => pending().slice(0, 3).map(e => `<div class="evo"><h3>${tr(e.n)}</h3><p class="dim">${tr(e.why)}</p><div class="row">${btn('evo-no', t('Pas maintenant', 'Not now'), 'alt', `data-v="${esc(e.id)}"`)}${btn('evo-go', t('Appliquer', 'Apply'), 'alt yes', `data-v="${esc(e.id)}"`)}</div></div>`).join('');
+/* exercices remplacés faute de matériel */
+const gearNote = () => { const n = S.plan.days[S.plan.idx].items.filter(i => i.o).length; return `<div class="row between gear"><span class="dim small">${t('Matériel : ', 'Equipment: ')}${tr(PLACES[S.prof.place]).toLowerCase()}${n ? t(`, ${pl(n, 'exercice adapté', 'exercices adaptés')}`, `, ${pl(n, 'exercise adapted', 'exercises adapted')}`) : ''}</span>${btn('gear', t('Changer', 'Change'), 'txt small')}</div>`; };
 
 /* Progression : profil du joueur, courbes, carnet */
 SCREENS.stats = () => `<div class="tabs" role="tablist">${[['me', t('Profil', 'Profile')], ['goals', t('Objectifs', 'Goals')], ['form', t('Forme', 'Recovery')], ['curves', t('Courbes', 'Charts')], ['log', t('Carnet', 'Logbook')]].map(([k, n]) => `<button type="button" role="tab" aria-selected="${ui.stat === k}" data-act="stat-tab" data-v="${k}">${n}</button>`).join('')}</div>${STATS[ui.stat]()}`;
@@ -181,6 +206,7 @@ STATS.me = () => {
 const tips = () => `<dl class="tips">${bodyTips().map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
 
 /* Objectifs : la prochaine séance, la semaine, puis les 8 prochaines semaines */
+const dealOf = c => dealRow(tr(c.n), `<span class="dim">${c.done ? t('Remplie', 'Done') : `${c.v}/${c.goal}`}</span>`, `<span class="dim small">+${c.xp} XP</span>`, c.v / c.goal, c.done) + '</div>';
 const dealRow = (title, right, sub, v, done) => `<div class="deal ${done ? 'done' : ''}"><div class="row between"><b>${title}</b>${right}</div>${sub}${bar(v)}`;
 STATS.goals = () => {
   const d = S.plan && S.plan.days[S.plan.idx], it = d ? todays(d) : [], wk = monday(iso()), week = S.sessions.filter(s => s.date >= wk), vol = {}; week.forEach(s => Object.entries(loadOf(s.ex)).forEach(([m, n]) => { vol[m] = (vol[m] || 0) + n; }));
@@ -192,12 +218,12 @@ STATS.goals = () => {
   };
   return `<h1>${t('Objectifs', 'Goals')}</h1>
   <section><h2>${t('Prochaine séance', 'Next session')}</h2>${d ? `<p class="dim">${tr(d.n)}. ${t(`Garde ${eased() ? '3 ou 4' : '1 à 3'} reps en réserve à chaque série.`, `Keep ${eased() ? '3 or 4' : '1 to 3'} reps in reserve on every set.`)}</p>${aimList(it)}${btn('next', t('Préparer la séance', 'Get ready'), 'go')}` : `<p class="dim" style="margin-bottom:14px">${t('Crée un programme pour avoir un objectif par exercice.', 'Build a programme to get a goal for each exercise.')}</p>${btn('plan-sheet', t('Créer mon programme', 'Build my programme'), 'go')}`}</section>
-  <section><h2>${t('Cette semaine', 'This week')}</h2>${weekContracts().map(c => dealRow(tr(c.n), `<span class="dim">${c.done ? t('Rempli', 'Done') : `${c.v}/${c.goal}`}</span>`, `<span class="dim small">+${c.xp} XP</span>`, c.v / c.goal, c.done) + '</div>').join('')}
+  <section><h2>${t('Quêtes de la semaine', 'Weekly quests')}</h2>${weekContracts().map(dealOf).join('')}
     <details><summary>${t('Séries par muscle', 'Sets per muscle')}<span class="dim">${t(`${ok} sur ${ms.length} au but`, `${ok} of ${ms.length} on target`)}</span></summary><div class="inner"><ul class="mus">${ms.map(m => `<li><span>${tr(MUSCLE[m].n)}</span>${bar((vol[m] || 0) / aimOf(m))}<span class="dim small">${Math.round(vol[m] || 0)}/${aimOf(m)}</span></li>`).join('')}</ul></div></details></section>
   <section><h2>${t('Sur 8 semaines', 'Over 8 weeks')}</h2>${S.goals.length ? S.goals.map(long).join('') : `<p class="dim">${t('Ils se fixent tout seuls dès qu’un exercice a été fait deux fois, au rythme réaliste de ton niveau.', 'They are set automatically once an exercise has been done twice, at a realistic pace for your level.')}</p>`}${S.sessions.length && S.goals.length < 5 ? `<div style="margin-top:14px">${btn('goal-add', t('Ajouter un objectif', 'Add a goal'), 'alt wide')}</div>` : ''}</section>`;
 };
 /* objectif chiffré de chaque exercice et ce qui change par rapport à la dernière fois */
-const aimList = (items, from = '') => `<ul class="exos aims">${items.map(i => { const s = suggest(i), e = EXO[i.ex]; return `<li>${exoName(i.ex, s.k === 'new' ? names(e.p) : s.why, from)}${dose(i)}</li>`; }).join('')}</ul>${items.some(i => suggest(i).k === 'new') ? `<p class="dim small" style="margin:-4px 0 14px">${sized() ? t('Première fois : charge estimée pour ton gabarit. Ajuste dès la première série si c’est trop lourd ou trop léger.', 'First time: load estimated for your build. Adjust from the first set if it is too heavy or too light.') : t('Première fois : prends une charge avec laquelle tu pourrais faire 3 reps de plus.', 'First time: pick a load that would leave you 3 reps in reserve.')}</p>` : ''}`;
+const aimList = (items, from = '') => `<ul class="exos aims">${items.map(i => { const s = suggest(i), e = EXO[i.ex]; return `<li>${exoName(i.ex, s.k === 'new' ? names(e.p) : s.why, from)}${dose(i)}</li>`; }).join('')}</ul>${items.some(i => isLoaded(EXO[i.ex]) && suggest(i).k === 'new') ? `<p class="dim small" style="margin:-4px 0 14px">${sized() ? t('Première fois : charge estimée pour ton gabarit. Ajuste dès la première série si c’est trop lourd ou trop léger.', 'First time: load estimated for your build. Adjust from the first set if it is too heavy or too light.') : t('Première fois : prends une charge avec laquelle tu pourrais faire 3 reps de plus.', 'First time: pick a load that would leave you 3 reps in reserve.')}</p>` : ''}`;
 
 /* Forme : récupération, charge de travail, douleurs */
 const whyList = r => `<ul class="weak">${r.why.map(w => `<li><p>${w.txt}</p><p class="dim">${w.fix}</p></li>`).join('')}</ul>`;
@@ -266,7 +292,8 @@ STATS.log = () => {
 
 /* Réglages et premier lancement partagent les mêmes champs */
 const F = {
-  eq: () => `<div class="opts">${opt('eq', '', t('Aucun, poids du corps', 'None, bodyweight'), !S.prof.eq.length)}${Object.keys(EQUIP).map(k => opt('eq', k, tr(EQUIP[k]), S.prof.eq.includes(k))).join('')}</div>`,
+  eq: () => `<div class="opts even" role="group" aria-label="${t('Lieu', 'Place')}" style="margin-bottom:18px">${Object.keys(PLACES).map(k => opt('place', k, tr(PLACES[k]), S.prof.place === k)).join('')}</div><div class="opts">${opt('eq', '', t('Aucun, poids du corps', 'None, bodyweight'), !S.prof.eq.length)}${Object.keys(EQUIP).map(k => opt('eq', k, tr(EQUIP[k]), S.prof.eq.includes(k))).join('')}</div>`,
+  auto: () => `<div class="opts wide">${opt('auto', 1, t('Automatique', 'Automatic'), S.prof.auto, t('Les exercices qui stagnent changent tout seuls. Les jours et les blocs te sont toujours proposés.', 'Stalled exercises change by themselves. Days and blocks are always suggested first.'))}${opt('auto', '', t('Me demander', 'Ask me'), !S.prof.auto, t('Rien ne change sans ton accord.', 'Nothing changes without your say.'))}</div>`,
   lvl: () => `<div class="opts even">${LEVELS.map((l, i) => opt('lvl', i + 1, tr(l), S.prof.lvl === i + 1)).join('')}</div>`,
   goal: () => `<div class="opts wide">${Object.entries(GOALS).map(([k, g]) => opt('goal', k, tr(g.n), S.prof.goal === k, tr(g.d))).join('')}</div>`,
   days: () => `<div class="opts even">${WEEK.map(d => `<button type="button" class="opt" data-act="day" data-v="${d}" aria-pressed="${S.prof.days.includes(d)}" aria-label="${tr(DAYS[d])}">${tr(DAYS[d]).slice(0, 2)}</button>`).join('')}</div>`,
@@ -284,8 +311,9 @@ SCREENS.prefs = () => `<h1>${t('Réglages', 'Settings')}</h1>
   ${field(t('Jours d’entraînement', 'Training days'), F.days(), t('Chaque jour coché est un rendez-vous pour ta série. Venir la veille compte aussi.', 'Each ticked day is an appointment for your streak. Coming the day before counts too.'))}
   ${field(t('Heure', 'Time'), F.hour())}${field(t('Rappels', 'Reminders'), F.notif())}
   ${field(t('Poids et taille', 'Weight and height'), F.size(), t('Facultatif. Sert à estimer tes charges et à choisir des exercices adaptés, rien ne quitte l’appareil.', 'Optional. Used to estimate your loads and pick suitable exercises, nothing leaves the device.'))}
-  ${field(t('Matériel', 'Equipment'), F.eq())}${field(t('Durée d’une séance, en minutes', 'Session length, in minutes'), F.min())}${field(t('Niveau', 'Level'), F.lvl())}${field(t('Objectif', 'Goal'), F.goal())}
+  ${field(t('Matériel', 'Equipment'), F.eq(), t('Un jeu par lieu. Le programme s’adapte dès que tu changes.', 'One set per place. The programme adapts as soon as you change it.'))}${field(t('Évolution du programme', 'Programme evolution'), F.auto())}${field(t('Durée d’une séance, en minutes', 'Session length, in minutes'), F.min())}${field(t('Niveau', 'Level'), F.lvl())}${field(t('Objectif', 'Goal'), F.goal())}
   ${field(t('Pause', 'Pause'), btn('pause', S.paused ? t('Reprendre la série', 'Resume the streak') : t('Mettre la série en pause', 'Pause the streak')), t('Maladie, blessure, vacances : la série se fige et ne casse pas.', 'Illness, injury, holidays: the streak freezes and does not break.'))}
+  ${field(t('Tutoriel', 'Tutorial'), btn('tour-again', t('Revoir le tutoriel', 'Replay the tutorial')))}
   ${field(t('Son et langue', 'Sound and language'), `<div class="opts">${opt('sound', '', S.prof.sound ? t('Son activé', 'Sound on') : t('Son coupé', 'Sound off'), S.prof.sound)}${opt('lang', 'fr', 'Français', LANG === 'fr')}${opt('lang', 'en', 'English', LANG === 'en')}</div>`)}
   ${field(t('Données', 'Data'), `<div class="stack"><div class="row">${btn('export', t('Sauvegarder', 'Back up'))}${btn('import', t('Restaurer', 'Restore'))}</div>${btn('copies', t('Copies automatiques', 'Automatic copies'), 'alt wide')}<p class="dim">${outside()} ${t(`Version ${APP}, mise à jour automatique.`, `Version ${APP}, updates automatically.`)}</p>${btn('wipe', t('Tout effacer', 'Erase everything'), 'txt danger')}</div>`, t('Tout reste sur cet appareil, et une mise à jour n’efface rien. En revanche, supprimer l’icône de l’appli ou vider le navigateur efface tout, copies comprises : garde un fichier ailleurs.', 'Everything stays on this device, and an update erases nothing. But deleting the app icon or clearing the browser erases everything, copies included: keep a file elsewhere.'))}
   <p class="dim small" style="margin-top:28px">${t('En cas de douleur ou de problème de santé, demande l’avis d’un médecin avant de t’entraîner.', 'If you have pain or a health condition, ask a doctor before training.')}</p>`;
@@ -297,7 +325,7 @@ const outside = () => S.out.d ? t(`Dernier fichier sauvegardé le ${shortDay(+da
 SCREENS.hello = () => {
   const k = ui.step, next = label => `<div style="margin-top:26px">${btn('hello-next', label, 'go')}</div>${k > 1 ? btn('hello-back', t('Retour', 'Back'), 'txt') : ''}`;
   if (k === 0) return `<h1 style="font-size:46px">Surchauffe</h1><p style="margin:12px 0 0;font-size:18px">${t('Voici ton corps, à froid. Touche un muscle, l’appli construit la séance, et il chauffe à chaque série.', 'This is your body, cold. Tap a muscle, the app builds the session, and it heats up with every set.')}</p>${next(t('Commencer', 'Get started'))}${btn('import', t('J’ai déjà une sauvegarde', 'I already have a backup'), 'txt')}`;
-  if (k === 1) return `<h1>${t('Qu’as-tu sous la main ?', 'What do you have at hand?')}</h1><div class="field">${F.eq()}</div>${next(t('Continuer', 'Continue'))}`;
+  if (k === 1) return `<h1>${t('Qu’as-tu sous la main ?', 'What do you have at hand?')}</h1><div class="field"><p class="dim">${t('Où t’entraînes-tu le plus souvent ? Tu pourras changer de lieu à tout moment.', 'Where do you train most often? You can switch place at any time.')}</p>${F.eq()}</div>${next(t('Continuer', 'Continue'))}`;
   if (k === 2) return `<h1>${t('D’où pars-tu ?', 'Where are you starting from?')}</h1>${field(t('Niveau', 'Level'), F.lvl())}${field(t('Objectif', 'Goal'), F.goal())}${next(t('Continuer', 'Continue'))}`;
   if (k === 3) return `<h1>${t('Quel est ton gabarit ?', 'What is your build?')}</h1><div class="field"><p class="dim">${t('Facultatif. Sert à estimer tes charges et à choisir des exercices adaptés. Rien ne quitte ton appareil.', 'Optional. Used to estimate your loads and pick suitable exercises. Nothing leaves your device.')}</p>${F.size()}</div>${next(t('Continuer', 'Continue'))}`;
   if (k === 4) return `<h1>${t('Quand t’entraînes-tu ?', 'When do you train?')}</h1>${field(t('Jours', 'Days'), F.days(), t('Ta série tient tant que tu n’en manques aucun.', 'Your streak holds as long as you miss none.'))}${field(t('Heure', 'Time'), F.hour())}${field(t('Durée, en minutes', 'Length, in minutes'), F.min())}${next(t('Continuer', 'Continue'))}`;
@@ -351,7 +379,7 @@ function logSet() {
   const before = Math.max(0, ...i.log.map(x => power(e, x))); i.log.push(s); buzz(30);
   if (pr && power(e, s) > Math.max(pr.p, before) + 1e-6) { toast(t(`Record : ${setText(i.ex, s)}`, `Record: ${setText(i.ex, s)}`)); beep([523, 659, 784]); }
   if (body) body.scan();
-  if (i.log.length >= i.sets && a.cur === a.items.length - 1) { save(); render(); aim(); } else setTimer('rest', i.rest);
+  if (i.log.length >= i.sets && a.cur === a.items.length - 1) { save(); render(); aim(); } else setTimer('rest', i.rest); Tour.start('rest');
 }
 SCREENS.end = () => {
   const o = ui.end, l = levelOf(XP.value);
@@ -360,6 +388,7 @@ SCREENS.end = () => {
     <ul class="sum">${o.lines.map(x => `<li><span>${esc(x[0])}</span><span>+${nb(x[1])}</span></li>`).join('')}</ul>
     ${o.prs.map(p => `<p class="win"><b>${t('Record', 'Record')}</b><br>${tr(EXO[p.id].n)}, ${setText(p.id, p.set)}</p>`).join('')}${o.goals.map(g => `<p class="win"><b>${t('Objectif de 8 semaines atteint', '8-week goal reached')}</b><br>${tr(EXO[g.id].n)}, ${setText(g.id, g)}</p>`).join('')}${o.shield ? `<p class="win"><b>${t('Bouclier gagné', 'Shield earned')}</b><br>${t('Il protège ta série une fois si tu manques un jour.', 'It protects your streak once if you miss a day.')}</p>` : ''}${o.badges.map(b => `<p class="win"><b>${tr(BADGES[b][0])}</b><br>${tr(BADGES[b][1])}</p>`).join('')}
     ${o.next.length ? `<h2 style="margin-top:28px">${t('La prochaine fois', 'Next time')}</h2><ul class="sum">${o.next.map(x => `<li><span>${tr(EXO[x.id].n)}</span><span>${setText(x.id, x.s)}</span></li>`).join('')}</ul>` : ''}${(r => r.state === 'go' ? '' : `<p class="win"><b>${tr(STATE[r.state])}</b><br>${r.why[0].txt} ${r.why[0].fix}</p>`)(recovery())}
+    ${o.evo && o.evo.length ? `<h2 style="margin-top:28px">${t('Ton programme a évolué', 'Your programme has evolved')}</h2>${o.evo.map(e => `<p class="win"><b>${tr(e.n)}</b><br>${tr(e.why)}</p>`).join('')}${btn('evo-undo', t('Annuler', 'Undo'), 'txt')}` : ''}
     ${unsaved() >= 12 ? `<div class="win"><b>${t('Mets ta progression à l’abri', 'Keep your progress safe')}</b><p style="margin-bottom:12px">${t(`${unsaved()} séances n’existent que sur ce téléphone. Enregistre le fichier dans iCloud ou Drive.`, `${unsaved()} sessions exist only on this phone. Save the file to iCloud or Drive.`)}</p>${btn('export', t('Sauvegarder', 'Back up'), 'alt wide')}</div>` : ''}
     <p class="dim" style="margin:20px 0">${deadline()[0]}.</p>${btn('tab', t('Retour au corps', 'Back to the body'), 'go', 'data-v="body"')}</div>`;
 };
@@ -370,7 +399,7 @@ function countUp() {
     step(k) { if (!here()) return; $('#xp').textContent = '+' + nb(o.xp * k); evolve(); },
     level(l, was) {
       if (!here()) return; const e = $('#lv'); e.textContent = `${t('Niveau', 'Level')} ${l}`; e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); $('#rk').textContent = tr(rankOf(l));
-      if (body) body.burst(); beep([523, 784, 1046, 1318]); buzz([40, 30, 120]);
+      if (body) { body.burst(); body.gesture('win'); } beep([523, 784, 1046, 1318]); buzz([40, 30, 120]);
       const up = rankAt(l) > rankAt(was); over.innerHTML = `<p class="rise ${up ? 'rank' : ''} t${rankAt(l)}"><span>${up ? t('Nouvelle évolution', 'New evolution') : t('Niveau', 'Level')}</span><b>${up ? tr(rankOf(l)) : l}</b></p>`;
     }
   });
@@ -385,7 +414,7 @@ function demo(id, back) {
   ui.demo = { id, back }; if (!body) return; $('#demo').prepend($('#body')); body.active(true); body.select(new Set()); body.heat(lit(id)); body.perform(id);
 }
 function openSheet(title, html, foot = '') {
-  home();
+  home(); ui.again = null; Tour.close();
   sheet.innerHTML = `<header><h2 id="sheet-title">${title}</h2>${btn('close', t('Fermer', 'Close'), 'txt')}</header><div>${html}</div>${foot ? `<footer>${foot}</footer>` : ''}`; if (!sheet.open) { sheet.showModal(); sheet.focus(); } sheet.scrollTop = 0;
 }
 const closeSheet = () => { if (sheet.open) sheet.close(); };
@@ -399,11 +428,12 @@ function buildSheet() {
 }
 /* avant chaque séance : forme, douleurs, puis l'objectif chiffré de chaque exercice */
 function briefSheet() {
-  const b = ui.brief, r = recovery(), soft = eased() || r.state !== 'go', f = S.feel && S.feel.d === iso() ? S.feel.v : '', { items, gone } = adapt(b.items, soft), off = items.length ? '' : 'disabled', rest = r.state === 'rest' && canRest();
+  const b = ui.brief; if (b.idx !== null && !b.own) b.items = S.plan.days[b.idx].items; const r = recovery(), soft = eased() || r.state !== 'go', f = S.feel && S.feel.d === iso() ? S.feel.v : '', { items, gone } = adapt(b.items, soft), off = items.length ? '' : 'disabled', rest = r.state === 'rest' && canRest();
   openSheet(esc(tr(b.n)), `<h3>${t('Comment tu te sens ?', 'How do you feel?')}</h3><div class="opts even" style="margin:10px 0 20px">${Object.keys(FEEL).map(k => opt('feel', k, tr(FEEL[k]), f === k)).join('')}</div>
     <h3>${t('Une douleur aujourd’hui ?', 'Any pain today?')}</h3><div style="margin:10px 0 20px">${painPick()}</div>
     ${r.state === 'go' ? '' : `<h3 style="margin-bottom:8px">${meter(r)} ${tr(STATE[r.state])}</h3>${whyList(r)}`}
-    <h3>${t('Tes objectifs', 'Your goals')}</h3>${gone.length ? `<p class="dim small" style="margin-top:6px">${t('Écarté à cause de la douleur : ', 'Left out because of pain: ')}${gone.map(id => tr(EXO[id].n)).join(', ')}.</p>` : ''}${items.length ? aimList(items, 'brief') : `<p class="dim" style="margin-top:8px">${t('Aucun exercice de cette séance ne ménage la zone. Fais travailler le reste du corps, ou repose-toi.', 'No exercise in this session spares the area. Train the rest of your body, or rest.')}</p>${btn('spare', t('Séance sur les autres muscles', 'Session on other muscles'), 'alt wide" style="margin-top:12px')}`}`,
+    <div class="row between gear"><h3>${t('Matériel : ', 'Equipment: ')}${tr(PLACES[S.prof.place]).toLowerCase()}</h3>${btn('gear', t('Changer', 'Change'), 'txt')}</div>
+    <h3>${t('Tes objectifs', 'Your goals')}</h3>${gone.length ? `<p class="dim small" style="margin-top:6px">${gone.some(hurts) ? t('Écarté à cause de la douleur : ', 'Left out because of pain: ') : t('Remplacé, matériel absent : ', 'Replaced, equipment missing: ')}${gone.map(id => tr(EXO[id].n)).join(', ')}.</p>` : ''}${items.length ? aimList(items, 'brief') : `<p class="dim" style="margin-top:8px">${t('Aucun exercice de cette séance ne ménage la zone. Fais travailler le reste du corps, ou repose-toi.', 'No exercise in this session spares the area. Train the rest of your body, or rest.')}</p>${btn('spare', t('Séance sur les autres muscles', 'Session on other muscles'), 'alt wide" style="margin-top:12px')}`}`,
     !soft ? btn('go-full', t(`Démarrer, ${estimate(items)} min`, `Start, ${estimate(items)} min`), 'go', off)
       : `<div class="stack">${rest ? btn('rest', t('Me reposer, série protégée', 'Rest, streak protected'), 'go') : btn('go-light', t(`Version allégée, ${estimate(items)} min`, `Light version, ${estimate(items)} min`), 'go', off)}<div class="row">${rest ? btn('go-light', t('Version allégée', 'Light version'), 'alt', off) : ''}${btn('go-full', t('Séance complète', 'Full session'), 'alt', off)}</div></div>`);
 }
@@ -413,7 +443,7 @@ const keepSheet = fn => { const y = sheet.scrollTop; fn(); sheet.scrollTop = y; 
 const answered = () => { save(); if (sheet.open && ui.brief) keepSheet(briefSheet); else keepScroll(render); };
 const FROM = { draft: () => buildSheet(), brief: () => briefSheet(), swap: () => swapSheet(...ui.swapArgs) };
 function makeDraft(seed) { const ms = ui.draft.ms; Object.assign(ui.draft, generate(ms, { min: ui.draft.min, seed: seed || Date.now() })); buildSheet(); }
-function swapSheet(act, item, taken) { ui.swapArgs = [act, item, taken]; const l = swaps(item.ex, taken).sort((a, b) => hurts(a.id) - hurts(b.id)); openSheet(t('Remplacer par', 'Replace with'), l.length ? `<ul class="exos">${l.map(e => `<li>${exoName(e.id, hurts(e.id) ? t('Sollicite ta zone douloureuse', 'Loads your painful area') : names(e.p), 'swap')}${btn(act, t('Choisir', 'Choose'), 'txt', `data-v="${e.id}"`)}</li>`).join('')}</ul>` : `<p class="dim">${t('Aucun autre exercice avec ton matériel. Ajoutes-en dans Réglages.', 'No other exercise with your equipment. Add some in Settings.')}</p>`); }
+function swapSheet(act, item, taken) { ui.swapArgs = [act, item, taken]; const l = swaps(item.ex, taken).sort((a, b) => hurts(a.id) - hurts(b.id)); openSheet(t('Remplacer par', 'Replace with'), l.length ? `<ul class="exos">${l.map(e => `<li>${exoName(e.id, hurts(e.id) ? t('Sollicite ta zone douloureuse', 'Loads your painful area') : names(e.p), 'swap')}${btn(act, t('Choisir', 'Choose'), 'txt', `data-v="${e.id}"`)}</li>`).join('')}</ul>` : `<p class="dim">${t('Aucun autre exercice avec ton matériel. Ajoute ce que tu as juste en dessous.', 'No other exercise with your equipment. Add what you have just below.')}</p>`, btn('gear', t('Changer mon matériel', 'Change my equipment'), 'alt wide')); }
 const musclePick = (act, set) => `<div class="opts">${ALL.map(m => opt(act, m, tr(MUSCLE[m].n), set.has(m))).join('')}</div>`;
 function planSheet() { openSheet(t('Mon programme', 'My programme'), `<p class="dim" style="margin-bottom:14px">${t(`${pl(S.prof.days.length, 'séance', 'séances')} par semaine, ${S.prof.min} min chacune. Décoche ce que tu ne veux pas travailler.`, `${pl(S.prof.days.length, 'session', 'sessions')} a week, ${S.prof.min} min each. Untick what you do not want to train.`)}</p>${musclePick('plan-m', ui.planSel)}`, btn('plan-go', t('Construire le programme', 'Build the programme'), 'go', ui.planSel.size ? '' : 'disabled')); }
 const ask = (title, text, act, label, v = '') => openSheet(title, `<p>${text}</p>`, `<div class="row">${btn('close', t('Annuler', 'Cancel'))}${btn(act, label, 'alt', `data-v="${esc(v)}"`)}</div>`);
@@ -423,16 +453,31 @@ function saveFile(name, text, type) {
   if (coarse && navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file] }).then(() => true, () => false);
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); return Promise.resolve(true);
 }
-/* un réglage modifié pendant qu'un programme existe : on le signale, sans rien changer d'office */
-const refit = () => { if (S.plan && ui.screen === 'prefs') toast(t('Pris en compte au prochain programme généré', 'Applies to the next programme you generate')); };
+
 const keepScroll = fn => { const y = view.scrollTop; fn(); view.scrollTop = y; };
 
 /* ---------- Actions ---------- */
+/* matériel du moment : lieu, puis pièces ; tout s'adapte à la validation de chaque appui */
+function gearSheet(back) {
+  const from = back || (sheet.open && ui.brief ? briefSheet : null);
+  openSheet(t('Mon matériel', 'My equipment'), `<p class="dim" style="margin-bottom:12px">${t('Choisis où tu es, puis ce qui est libre. Tes exercices s’adaptent, et reviennent quand le matériel revient.', 'Pick where you are, then what is free. Your exercises adapt, and come back when the equipment does.')}</p>${F.eq()}`, from ? btn('gear-ok', t('Valider', 'Done'), 'go') : btn('close', t('Valider', 'Done'), 'go'));
+  ui.again = () => gearSheet(from); ui.gearBack = from;
+}
+/* rafraîchit l'écran et, s'il est ouvert, le panneau où la réponse a été donnée */
+function refresh() { const again = sheet.open && ui.again; keepScroll(render); if (again) keepSheet(again); }
+function geared(n) { if (S.active && ui.screen === 'run') { ui.dial = null; aim(); } refresh(); if (n) toast(t(`${pl(n, 'exercice adapté', 'exercices adaptés')}`, `${pl(n, 'exercise', 'exercises')} adapted`)); }
 let peekT = 0;
 const unpeek = () => { clearTimeout(peekT); if (ui.preview === null) return; ui.preview = null; XP.preview(null); };
 const draftFor = ms => { ui.draft = { ms, n: sessionName(ms), min: S.prof.min }; makeDraft(); };
 const ACT = {
   'stat-tab'(v) { ui.stat = v; go('stats'); },
+  gear: () => gearSheet(), 'gear-ok'() { const b = ui.gearBack; if (b) b(); else closeSheet(); }, place(v) { if (v !== S.prof.place) geared(setEq(eqOf(v), v)); },
+  auto(v) { S.prof.auto = !!v; save(); keepScroll(render); },
+  quests() { const q = weekContracts(); openSheet(t('Quêtes de la semaine', 'Weekly quests'), `<p class="dim" style="margin-bottom:14px">${t('De nouvelles quêtes arrivent chaque lundi. Elles sont calées sur tes jours et ta durée, pour ne jamais pousser au surmenage.', 'New quests arrive every Monday. They are set from your days and length, so they never push you to overtrain.')}</p>${q.map(dealOf).join('')}`, btn('close', t('Fermer', 'Close'), 'alt wide')); },
+  'evo-go'(v) { const e = pending().find(x => x.id === v); if (!e) return render(); applyEvos([e]); refit(); save(); render(); view.scrollTop = 0; toast(t('Programme mis à jour', 'Programme updated')); },
+  'evo-no'(v) { S.skip[v] = addDays(iso(), 14); save(); keepScroll(render); },
+  'evo-undo'() { undoEvolve(); if (ui.end) ui.end.evo = []; keepScroll(render); toast(t('Évolution annulée', 'Change undone')); },
+  'tour-next': () => Tour.next(), 'tour-skip': () => Tour.close(), 'tour-again'() { closeSheet(); S.seen = {}; save(); go('body'); Tour.start('home'); },
   range(v) { ui.range = +v; keepScroll(render); }, metric(v) { ui.metric = v; keepScroll(render); },
   ranks() { const now = rankAt(levelOf(S.xp)); openSheet(t('Évolutions', 'Evolutions'), `<p class="dim" style="margin-bottom:8px">${t('Ton personnage et ta barre changent tous les 5 niveaux, un peu plus à chaque niveau.', 'Your character and bar change every 5 levels, a little more with each one.')}</p><ul class="exos">${RANKS.map((r, i) => `<li><b>${tr(r)}</b>${btn('peek', t('Aperçu', 'Preview'), 'txt', `data-v="${i}" aria-label="${t('Aperçu', 'Preview')} ${tr(r)}"`)}<span class="dim">${i === now ? t('Ton rang actuel. ', 'Your current rank. ') : `${t('Niveau', 'Level')} ${i * 5 + 1}. `}${tr(RANK_FX[i])}</span></li>`).join('')}</ul>`); },
   peek(v) { closeSheet(); ui.sel.clear(); ui.last = null; ui.preview = +v; XP.preview(+v); go('body'); if (body) body.burst(); clearTimeout(peekT); peekT = setTimeout(() => { unpeek(); if (ui.screen === 'body') render(); }, 8000); },
@@ -446,12 +491,12 @@ const ACT = {
   rest() { S.rests[iso()] = 1; save(); closeSheet(); go('body'); toast(t('Repos enregistré, ta série tient', 'Rest logged, your streak holds')); },
   'go-full'() { begin(ui.brief.n, adapt(ui.brief.items, false).items, ui.brief.idx); }, 'go-light'() { begin(ui.brief.n, adapt(ui.brief.items, true).items, ui.brief.idx); },
   /* muscles hors de la zone douloureuse, les plus reposés d'abord */
-  spare() { const h = heatMap(), idx = ui.brief.idx; let ms = ALL.filter(m => !Object.keys(S.pain).some(z => ZONES[z].m.includes(m)) && EXOS.some(e => usable(e) && e.p.includes(m) && !hurts(e.id))).sort((a, b) => (h[a] || 0) - (h[b] || 0)).slice(0, 6); if (!ms.length) return toast(t('Aucun exercice possible avec ton matériel, repose-toi', 'No exercise possible with your equipment, take a rest')); ms = ALL.filter(m => ms.includes(m)); const g = generate(ms), n = sessionName(ms); ui.brief = { n, items: g.items, idx }; briefSheet(); },
+  spare() { const h = heatMap(), idx = ui.brief.idx; let ms = ALL.filter(m => !Object.keys(S.pain).some(z => ZONES[z].m.includes(m)) && EXOS.some(e => usable(e) && e.p.includes(m) && !hurts(e.id))).sort((a, b) => (h[a] || 0) - (h[b] || 0)).slice(0, 6); if (!ms.length) return toast(t('Aucun exercice possible avec ton matériel, repose-toi', 'No exercise possible with your equipment, take a rest')); ms = ALL.filter(m => ms.includes(m)); const g = generate(ms), n = sessionName(ms); ui.brief = { n, items: g.items, idx, own: 1 }; briefSheet(); },
   sex(v) { S.prof.sex = v; save(); keepScroll(render); }, size() { closeSheet(); go('prefs'); const i = $('[data-set="kg"]'); i.scrollIntoView({ block: 'center' }); i.focus(); },
   'goal-drop'(v) { S.goals = S.goals.filter(g => g.id !== v); S.noGoal[v] = 1; refreshGoals(); save(); keepScroll(render); },
   'goal-add'() { const l = [...new Set(inOrder().reverse().flatMap(s => s.ex.map(x => x.id)))].filter(id => !S.goals.some(g => g.id === id)).map(makeGoal).filter(Boolean); openSheet(t('Ajouter un objectif', 'Add a goal'), l.length ? `<ul class="exos">${l.map(g => `<li><b>${tr(EXO[g.id].n)}</b>${btn('goal-set', t('Choisir', 'Choose'), 'txt', `data-v="${g.id}"`)}<span class="dim">${setText(g.id, g)} ${t('dans 8 semaines', 'in 8 weeks')}</span></li>`).join('')}</ul>` : `<p class="dim">${t('Tous tes exercices ont déjà un objectif.', 'All your exercises already have a goal.')}</p>`); },
   'goal-set'(v) { const g = makeGoal(v); if (g) { S.goals.push(g); delete S.noGoal[v]; save(); } closeSheet(); keepScroll(render); },
-  effort(v) { const i = curItem(), s = i.log[i.log.length - 1]; if (!s) return; if (s.f === +v) delete s.f; else s.f = +v; ui.dial = null; save(); render(); tick(); },
+  effort(v) { const i = curItem(), s = i.log[i.log.length - 1]; if (!s) return; Tour.close(); if (s.f === +v) delete s.f; else s.f = +v; ui.dial = null; save(); render(); tick(); },
   tab: v => { closeSheet(); unpeek(); if (v === 'body' && ui.end) { XP.stop(S.xp); ui.end = null; } go(v); },
   flip() { if (body) body.whole(body.isBack() ? 0.3 : Math.PI - 0.3); $('.flip').textContent = body && body.isBack() ? t('Voir la face', 'See front') : t('Voir le dos', 'See back'); },
   preset(v) { const ms = PRESETS[v][1], same = ms.length === ui.sel.size && ms.every(m => ui.sel.has(m)); ui.sel = new Set(same ? [] : ms); ui.last = null; const x = $('.tray .opts').scrollLeft; render(); $('.tray .opts').scrollLeft = x; },
@@ -468,14 +513,16 @@ const ACT = {
   'plan-sheet'() { ui.planSel = new Set(S.plan ? S.plan.muscles : ui.sel.size ? ui.sel : ALL); planSheet(); },
   'plan-m'(v, e) { ui.planSel.has(v) ? ui.planSel.delete(v) : ui.planSel.add(v); e.setAttribute('aria-pressed', ui.planSel.has(v)); $('[data-act="plan-go"]').disabled = !ui.planSel.size; },
   'plan-go'() { buildPlan([...ui.planSel]); closeSheet(); go('plan'); },
-  replan() { const i = S.plan.idx; buildPlan(S.plan.muscles); S.plan.idx = Math.min(i, S.plan.days.length - 1); save(); render(); toast(t('Nouveaux exercices', 'New exercises')); },
+  replan() { buildPlan(S.plan.muscles, { avoid: new Set(S.plan.days.flatMap(d => d.items.map(i => i.ex))) }); render(); toast(t('Nouveaux exercices', 'New exercises')); },
   'plan-pick'(v) { S.plan.idx = +v; save(); go('plan'); },
   'plan-swap'(v) { ui.swapAt = +v; const it = S.plan.days[S.plan.idx].items; swapSheet('plan-set', it[+v], it.map(i => i.ex)); },
   'plan-set'(v) { const it = S.plan.days[S.plan.idx].items; it[ui.swapAt] = prescribe(EXO[v], it[ui.swapAt].sets); save(); closeSheet(); render(); },
 
-  eq(v) { const e = S.prof.eq; S.prof.eq = !v ? [] : e.includes(v) ? e.filter(x => x !== v) : [...e, v]; save(); keepScroll(render); refit(); },
-  lvl(v) { S.prof.lvl = +v; save(); keepScroll(render); refit(); }, goal(v) { S.prof.goal = v; save(); keepScroll(render); refit(); }, min(v) { S.prof.min = +v; save(); keepScroll(render); refit(); },
-  day(v) { const d = S.prof.days, n = +v; if (d.includes(n) && d.length === 1) return toast(t('Garde au moins un jour', 'Keep at least one day')); checkStreak(); S.prof.days = d.includes(n) ? d.filter(x => x !== n) : [...d, n]; save(); keepScroll(render); refit(); },
+  eq(v) { const e = S.prof.eq; geared(setEq(!v ? [] : e.includes(v) ? e.filter(x => x !== v) : [...e, v])); },
+  lvl(v) { S.prof.lvl = +v; save(); keepScroll(render); }, min(v) { S.prof.min = +v; save(); keepScroll(render); },
+  /* nouvel objectif : mêmes exercices, autre fourchette, et un bloc qui repart */
+  goal(v) { if (S.prof.goal !== v) { S.prof.goal = v; if (S.plan) { S.plan.block = 0; S.plan.at = iso(); S.plan.days.forEach(d => { d.items = d.items.map(i => Object.assign(prescribe(EXO[i.ex], i.sets), i.o ? { o: i.o } : {})); }); toast(t('Reps et repos adaptés dans ton programme', 'Reps and rest adapted in your programme')); } } save(); keepScroll(render); },
+  day(v) { const d = S.prof.days, n = +v; if (d.includes(n) && d.length === 1) return toast(t('Garde au moins un jour', 'Keep at least one day')); checkStreak(); S.prof.days = d.includes(n) ? d.filter(x => x !== n) : [...d, n]; if (S.plan) S.plan.daysAt = iso(); save(); keepScroll(render); },
   sound() { S.prof.sound = !S.prof.sound; save(); keepScroll(render); wakeAudio(); beep([660, 880]); },
   lang(v) { if (v === LANG) return; localStorage.setItem('lang', v); const u = new URL(location.href); u.searchParams.delete('lang'); u.hash = ''; history.replaceState(null, '', u.href); location.reload(); },
   pause() { checkStreak(); S.paused = !S.paused; S.streak.eval = addDays(iso(), -1); save(); keepScroll(render); toast(S.paused ? t('Série figée', 'Streak frozen') : t('C’est reparti', 'Back on')); },
@@ -496,7 +543,7 @@ const ACT = {
   'del-go'(v) { S.sessions.splice(+v, 1); S.goals = S.goals.filter(g => historyOf(g.id).length); save(); closeSheet(); keepScroll(render); },
   streak() { const s = S.streak; openSheet(s.n ? t(`Série de ${s.n}`, `Streak of ${s.n}`) : t('Ta série', 'Your streak'), `<div class="stack"><p>${t('Elle monte d’un cran à chaque jour d’entraînement et tombe si tu manques un jour prévu. Venir la veille compte.', 'It goes up with each training day and ends if you miss a planned day. Coming the day before counts.')}</p><p>${t(`Plus elle est longue, plus tu gagnes d’XP : ×${kgx(combo(s.n))} en ce moment, jusqu’à ×2.`, `The longer it is, the more XP you earn: ×${kgx(combo(s.n))} right now, up to ×2.`)}</p><p>${t(`Toutes les 5 séances, tu gagnes un bouclier (3 au maximum) qui absorbe un jour manqué. Tu en as ${s.shields}, le prochain arrive dans ${pl(5 - s.fuel, 'séance', 'séances')}.`, `Every 5 sessions you earn a shield (3 at most) that absorbs a missed day. You have ${s.shields}, the next one comes in ${pl(5 - s.fuel, 'session', 'sessions')}.`)}</p><p class="dim">${t(`Ton record : ${s.best}.`, `Your best: ${s.best}.`)}</p></div>`); },
 
-  'hello-next'() { if (ui.step < 5) { ui.step++; render(); view.scrollTop = 0; if (body) body.scan(); return; } S.setup = true; S.app = APP; S.streak.eval = addDays(iso(), -1); save(); go('body'); if (body) body.scan(); },
+  'hello-next'() { if (ui.step < 5) { ui.step++; render(); view.scrollTop = 0; if (body) body.scan(); return; } S.setup = true; S.app = APP; S.streak.eval = addDays(iso(), -1); save(); go('body'); if (body) body.scan(); Tour.start('home'); },
   'hello-back'() { ui.step--; render(); },
 
   dial(v) { const [k, n] = v.split(':'), d = dial(); d[k] = Math.max(0, Math.round((+d[k] + +n) * 100) / 100); const i = $(`[data-dial="${k}"]`); if (i) i.value = d[k]; },
@@ -511,14 +558,14 @@ const ACT = {
   'swap-set'(v) { const a = S.active; a.items[a.cur] = Object.assign(prescribe(EXO[v], curItem().sets), { log: [] }); save(); closeSheet(); render(); aim(); },
   quit() { const n = doneSets(S.active); openSheet(t('Quitter la séance', 'Leave the session'), `<p class="dim">${n ? t(`${pl(n, 'série enregistrée', 'séries enregistrées')}.`, `${pl(n, 'set logged', 'sets logged')}.`) : t('Aucune série enregistrée.', 'No set logged.')}</p>`, `<div class="stack">${n ? btn('finish', t('Terminer maintenant', 'Finish now'), 'go') : ''}<div class="row">${btn('tab', t('Reprendre plus tard', 'Resume later'), 'alt', 'data-v="body"')}${btn('drop', t('Abandonner', 'Discard'))}</div></div>`); },
   drop() { S.active = null; save(); closeSheet(); awake(false); go('body'); },
-  finish() { closeSheet(); if (!doneSets(S.active)) return; const load = loadOf(S.active.items.filter(i => i.log.length).map(i => ({ id: i.ex, sets: i.log }))); ui.end = finishSession(); ui.end.load = load; XP.stop(ui.end.from); awake(false); ui.sel.clear(); ui.last = null; go('end'); countUp(); if (body) body.scan(); beep([523, 659]); buzz([60, 40, 60, 40, 200]); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); }
+  finish() { closeSheet(); if (!doneSets(S.active)) return; const load = loadOf(S.active.items.filter(i => i.log.length).map(i => ({ id: i.ex, sets: i.log }))); ui.end = finishSession(); ui.end.load = load; XP.stop(ui.end.from); awake(false); ui.sel.clear(); ui.last = null; go('end'); countUp(); if (body) { body.scan(); body.whole(0.25); body.gesture('win'); } beep([523, 659]); buzz([60, 40, 60, 40, 200]); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); }
 };
 const kgx = n => n.toLocaleString(LANG === 'en' ? 'en-GB' : 'fr-FR', { maximumFractionDigits: 2 });
-function begin(n, items, idx = null) { closeSheet(); unpeek(); wakeAudio(); startSession(n, items, idx); ui.dial = null; go('run'); awake(true); if (body) body.scan(); }
+function begin(n, items, idx = null) { closeSheet(); unpeek(); wakeAudio(); startSession(n, items, idx); ui.dial = null; go('run'); awake(true); if (body) body.scan(); Tour.start('run'); }
 
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) ACT[b.dataset.act](b.dataset.v, b); });
 document.addEventListener('input', e => { const d = e.target.dataset; if (d.dial) dial()[d.dial] = Math.max(0, parseFloat(e.target.value) || 0); });
-sheet.addEventListener('close', () => { home(); ui.brief = null; if (ui.screen === 'body' && body) body.whole(); });
+sheet.addEventListener('close', () => { home(); ui.brief = null; ui.again = null; if (ui.screen === 'body' && body) body.whole(); });
 /* poids et taille : on ne redessine que les conseils, pour ne pas perdre l'appui sur le bouton suivant */
 document.addEventListener('change', e => {
   const k = e.target.dataset.set; if (k !== 'kg' && k !== 'cm') return; const [lo, hi] = k === 'kg' ? [30, 250] : [120, 230], v = parseFloat(String(e.target.value).replace(',', '.')) || 0;
@@ -544,7 +591,7 @@ async function takeIn(d) {
 let reg = null, checked = 0;
 function checkUpdate() { if (!reg) return; checked = Date.now(); reg.update().catch(() => {}); const c = navigator.serviceWorker.controller; if (c) c.postMessage('version'); }
 function applyUpdate() {
-  if (!ui.next || ['run', 'end', 'hello'].includes(ui.screen) || sheet.open || (!document.hidden && ui.sel.size) || /^(INPUT|SELECT)$/.test(document.activeElement.tagName)) return;
+  if (!ui.next || ['run', 'end', 'hello'].includes(ui.screen) || sheet.open || Tour.on() || (!document.hidden && ui.sel.size) || /^(INPUT|SELECT)$/.test(document.activeElement.tagName)) return;
   const k = 'surchauffe.maj'; try { if (sessionStorage.getItem(k) === String(ui.next)) return; sessionStorage.setItem(k, ui.next); } catch (e) { return; }      /* un seul essai par version, pas de boucle */
   save(); location.reload();
 }
@@ -574,9 +621,9 @@ ui.screen = !S.setup ? 'hello' : S.active ? 'run' : 'body'; render(); whatsNew()
 /* sauvegarde principale absente ou illisible : on reprend la dernière copie */
 if (!found) Vault.latest().then(c => { if (!c || S.setup) return; S = adopt(migrate(JSON.parse(c.data))); save(); checkStreak(); XP.set(S.xp); go(S.active ? 'run' : 'body'); toast(t('Progression retrouvée à partir d’une copie', 'Progress recovered from a copy')); }).catch(e => console.error(e));
 requestAnimationFrame(() => setTimeout(() => {
-  try { body = Body.create($('#body'), { still, onFrame: placeTags, onPick(m) { if (ui.demo || ui.screen !== 'body') return; unpeek(); ui.sel.has(m) ? ui.sel.delete(m) : ui.sel.add(m); ui.last = m; buzz(12); const x = $('.tray .opts').scrollLeft; render(); $('.tray .opts').scrollLeft = x; } }); } catch (e) { console.error(e); }
+  try { body = Body.create($('#body'), { still, onFrame: placeTags, onPick(m) { if (ui.demo || ui.screen !== 'body') return; unpeek(); ui.sel.has(m) ? ui.sel.delete(m) : ui.sel.add(m); ui.last = ui.sel.has(m) ? m : null; buzz(12); const x = $('.tray .opts').scrollLeft; render(); $('.tray .opts').scrollLeft = x; Tour.picked(); } }); } catch (e) { console.error(e); }
   if (!body) { $('#stage').innerHTML = `<p class="dim" style="padding:20px">${t('La 3D n’est pas disponible ici. Utilise la liste des muscles.', '3D is not available here. Use the muscle list.')}</p><div id="over" hidden></div>`; return; }
-  window.body3d = body; render(); evolve(true); aim(); body.scan(); if (S.notice) wake();
+  window.body3d = body; render(); evolve(true); aim(); body.scan(); if (S.notice) wake(); if (S.setup && ui.screen === 'body') Tour.start('home');
 }, 30));
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.app > APP) { ui.next = e.data.app; applyUpdate(); } });

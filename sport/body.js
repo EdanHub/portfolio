@@ -182,24 +182,37 @@ const Body = (() => {
   `;
   const VS = COMMON + `
   in vec3 aP; in vec3 aN; in vec2 aM; in vec4 aB; in vec4 aW;
-  uniform mat4 uBones[16]; uniform mat4 uVP; uniform mat3 uR; uniform float uHeat[16]; uniform float uSel[16]; uniform float uGrow[16]; uniform float uShell; uniform float uStill;
-  out vec3 vN; out vec3 vP; out vec3 vV; out float vHeat; out float vSel; out float vEdge; out float vMus;
+  uniform mat4 uBones[16]; uniform mat4 uVP; uniform mat3 uR; uniform float uHeat[16]; uniform float uSel[16]; uniform float uGrow[16]; uniform float uShell; uniform float uStill; uniform float uBreath; uniform float uGhost;
+  out float vHead; out vec3 vW; out vec3 vN; out vec3 vP; out vec3 vV; out float vHeat; out float vSel; out float vEdge; out float vMus;
   void main(){ int id=int(aM.x+.5); vP=aP;
     mat4 K=uBones[int(aB.x+.5)]*aW.x+uBones[int(aB.y+.5)]*aW.y+uBones[int(aB.z+.5)]*aW.z+uBones[int(aB.w+.5)]*aW.w; vN=uR*normalize(mat3(K)*aN);
-    vec3 p=(K*vec4(aP+aN*(uGrow[id]*smoothstep(.1,3.2,aM.y)+uShell),1.)).xyz;
-    vec3 w=uR*(p-vec3(0.,90.,0.)); vV=normalize(vec3(0.,0.,520.)-w);
+    /* tête brouillée : en gros blocs, sans visage, avec des tranches qui glissent ; parfois le signal saute */
+    float hd=smoothstep(155.5,160.,aP.y)*step(abs(aP.x),13.), tk=uStill>.5?3.:floor(uT*8.), row=floor(aP.y/2.6), jolt=uStill>.5?.25:smoothstep(.60,.78,noise(vec2(uT*.9,7.)));
+    float slip=(hash(vec2(row,tk+uGhost*5.))-.5)*step(.74-.5*jolt,hash(vec2(tk*1.3+uGhost,row)));
+    vec3 q=mix(aP,(floor(aP/2.6)+.5)*2.6,hd*.86); q.x+=hd*slip*(4.+5.*jolt); vHead=hd;
+    float chest=exp(-pow((aP.y-128.)/13.,2.))*step(abs(aP.x),17.);
+    vec3 p=(K*vec4(q+aN*((uGrow[id]*smoothstep(.1,3.2,aM.y)+uBreath*chest)*(1.-hd)+uShell),1.)).xyz;
+    vec3 w=uR*(p-vec3(0.,90.,0.)); vW=w; vV=normalize(vec3(0.,0.,520.)-w);
     vHeat=uHeat[id]; vSel=uSel[id]; vEdge=aM.y; vMus=id==0?0.:1.; gl_Position=uVP*vec4(p,1.);
     /* signal faible : de fines tranches glissent de côté */
     float band=floor(aP.y/5.), tick=floor(uT*7.), weak=1.-smoothstep(.2,1.4,uTier);
+    gl_Position.x+=uGhost*(.008+.02*jolt)*gl_Position.w*uVP[1][1]*.16;
     gl_Position.x+=(1.-uStill)*weak*step(.965,hash(vec2(band,tick)))*(hash(vec2(tick,band))-.5)*.05*gl_Position.w; }`;
   const FS = COMMON + `
-  in vec3 vN; in vec3 vP; in vec3 vV; in float vHeat; in float vSel; in float vEdge; in float vMus;
-  uniform float uScan; uniform float uPulse; uniform float uPass; uniform float uStill; out vec4 o;
+  in vec3 vN; in vec3 vP; in vec3 vV; in float vHeat; in float vSel; in float vEdge; in float vMus; in float vHead; in vec3 vW;
+  uniform float uScan; uniform float uGhost; uniform float uPulse; uniform float uPass; uniform float uStill; out vec4 o;
   vec3 ramp(float h){ vec3 a=vec3(.30,.16,.86), b=vec3(.86,.11,.50), c=vec3(1.,.36,.12), d=vec3(1.,.70,.30);
     return h<.4?mix(a,b,h/.4):h<.75?mix(b,c,(h-.4)/.35):mix(c,d,(h-.75)/.25); }
   void main(){
-    vec3 N=normalize(vN); float f=abs(dot(N,normalize(vV))), rim=pow(1.-f,2.2);
+    vec3 N=normalize(vN);
+    /* facettes plates sur la tête : aucun trait de visage */
+    float hd=smoothstep(.35,.65,vHead), tk=uStill>.5?3.:floor(uT*8.); if(hd>0.){ vec3 F=cross(dFdx(vW),dFdy(vW)); float L=length(F); if(L>1e-7){ F/=L; if(dot(F,vV)<0.) F=-F; N=normalize(mix(N,F,hd)); } }
+    vec3 cell=floor(vP/2.6); float h1=hash(cell.xy+cell.z*7.3), h2=hash(vec2(h1*91.,floor(tk*.5))), hole=step(.90,h2)*hd;
+    if(uPass>2.5){ /* images fantômes décalées de la tête */
+      if(vHead<.5) discard; float g=pow(1.-abs(dot(N,normalize(vV))),1.2); o=vec4((uGhost>0.?vec3(.10,.62,.86):vec3(.42,.20,.86))*(.12+.5*g)*step(h2,.8),0.); return; }
+    float f=abs(dot(N,normalize(vV))), rim=pow(1.-f,2.2);
     vec3 ice=iceOf(), edgeC=mix(ice,gold(),on(5.6)*.75);
+    if(uPass>.5&&uPass<1.5&&hole>.5) discard;
     float y=vP.y*.42, l=abs(fract(y)-.5)/max(fwidth(y),.0001), line=(1.-clamp(l,0.,1.))*smoothstep(.9,.25,fwidth(y));
     float ed=min(vEdge,abs(vP.x)*1.5+(1.-vMus)*9.); /* limite entre muscles, et ligne médiane du corps */
     if(uPass<.5){ /* face cachée, vue à travers le corps */
@@ -227,6 +240,8 @@ const Body = (() => {
     float sw=smoothstep(.3,.8,vSel)*fill; col=mix(col,pk,sw); solid=mix(solid,.86,sw);
     col+=edgeC*rim*(.62+.13*uTier)*(1.-.5*max(sw,hw));
     /* cœur du réacteur */
+    float bars=step(.80,hash(vec2(floor(vP.y/1.3),tk))); vec3 hc=ice*(.05+.30*key*key+.20*h2*h2+.16*line+.42*bars*(.4+.6*h1)+.5*rim*(.5+h1)); hc=mix(hc,mix(ice,gold(),.5)*(.12+.5*key+.4*bars),on(5.2)*.6);
+    col=mix(col,hc,hd); solid=mix(solid,.62,hd);
     float core=length(vP-vec3(0.,131.,9.)); col+=mix(ice,gold(),on(5.6))*exp(-core*core*.030)*on(3.6)*(.75+.25*sin(uT*2.4));
     /* balayage régulier, balayage d'analyse, onde de montée en niveau */
     float sweep=mod(vP.y-uT*34.,230.); col+=ice*exp(-sweep*.16)*.16*(1.-uStill);
@@ -291,7 +306,11 @@ const Body = (() => {
   function create(canvas, { onPick, still, onFrame } = {}) {
     const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true });
     if (!gl) return null;
-    const mesh = buildMesh(), skin = Moves.bind(mesh.P, mesh.I), gear = gearMesh(), REST = Moves.rest();
+    const mesh = buildMesh();
+    /* triangles de la tête à la fin, pour pouvoir les dessiner seuls */
+    const isHead = t => mesh.P[mesh.I[t] * 3 + 1] > 154 && Math.abs(mesh.P[mesh.I[t] * 3]) < 13, order = [[], []]; for (let t = 0; t < mesh.I.length; t += 3) order[isHead(t) ? 1 : 0].push(mesh.I[t], mesh.I[t + 1], mesh.I[t + 2]);
+    const headAt = order[0].length, headN = order[1].length; mesh.I = new Uint32Array(order[0].concat(order[1]));
+    const skin = Moves.bind(mesh.P, mesh.I), gear = gearMesh(), REST = Moves.rest();
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
     const program = (vs, fs, attrs, unis) => {
       const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); attrs.forEach((n, i) => gl.bindAttribLocation(p, i, n)); gl.linkProgram(p);
@@ -306,7 +325,7 @@ const Body = (() => {
     };
     const DOTS = 320; let B, D, Q, E, ready = false;
     function setup() {
-      B = program(VS, FS, ['aP', 'aN', 'aM', 'aB', 'aW'], ['uR', 'uHeat', 'uSel', 'uGrow', 'uShell', 'uScan', 'uPulse', 'uPass', 'uBones']); B.v = vao([[mesh.P, 3], [mesh.N, 3], [mesh.M, 2], [skin.B, 4], [skin.K, 4]], mesh.I);
+      B = program(VS, FS, ['aP', 'aN', 'aM', 'aB', 'aW'], ['uR', 'uHeat', 'uSel', 'uGrow', 'uShell', 'uScan', 'uPulse', 'uPass', 'uBones', 'uBreath', 'uGhost']); B.v = vao([[mesh.P, 3], [mesh.N, 3], [mesh.M, 2], [skin.B, 4], [skin.K, 4]], mesh.I);
       E = program(GVS, GFS, ['aP', 'aN'], ['uR', 'uM', 'uKind', 'uShow']); E.v = vao([[gear.P, 3], [gear.N, 3]]);
       D = program(DVS, DFS, ['aQ'], ['uM', 'uKind', 'uXp', 'uSeed']); D.v = vao([[new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), 2]]);
       Q = program(PVS, PFS, ['aS'], ['uPx']); Q.v = vao([[Float32Array.from({ length: DOTS * 4 }, () => Math.random()), 4]]);
@@ -317,7 +336,7 @@ const Body = (() => {
     canvas.addEventListener('webglcontextrestored', setup);
 
     const arr = () => new Float32Array(16);
-    const st = { rot: 0.35, rotT: 0.35, vel: 0, y: 90, yT: 90, zoom: 1, zoomT: 1, heat: arr(), heatT: arr(), sel: arr(), selT: arr(), grow: arr(), growT: arr(), tier: 0, tierT: 0, xp: 0, xpT: 0, burst: -1, scan: 400, on: true, t0: performance.now(), move: null, since: 0, hold: null, bones: new Float32Array(REST), from: null, mix: 1, calm: 0, phase: 0, gear: [], px: 0 };
+    const st = { rot: 0.35, rotT: 0.35, vel: 0, y: 90, yT: 90, zoom: 1, zoomT: 1, heat: arr(), heatT: arr(), sel: arr(), selT: arr(), grow: arr(), growT: arr(), tier: 0, tierT: 0, xp: 0, xpT: 0, burst: -1, scan: 400, on: true, t0: performance.now(), move: null, since: 0, hold: null, bones: new Float32Array(REST), from: null, mix: 1, calm: 0, phase: 0, gear: [], px: 0, b: 0, spin: 0, seen: 0.35, tired: 0, hips: 0, mood: { tired: 0, hips: 0, pant: 0 }, look: [0, 0], lookT: [0, 0], g: null, next: 5, last: '' };
     let R = new Float32Array(9), dist = 560, half = 0.18, aspect = 1, VPm = null;
     const cam = () => { const c = Math.cos(st.rot), s = Math.sin(st.rot); return [c, s]; };
     /* rotation autour de y ; caméra en face, à dist cm */
@@ -339,6 +358,17 @@ const Body = (() => {
     const ease = (a, b, k) => a + (b - a) * k;
     /* disque de rayon r, à la hauteur y, incliné de tx et tz radians */
     const disc = (r, y, tx, tz) => { const a = Math.cos(tx), b = Math.sin(tx), c = Math.cos(tz), d = Math.sin(tz); return new Float32Array([r * c, r * d, 0, 0, -d, c * a, b, 0, r * d * b, -r * c * b, r * a, 0, 0, y, 0, 1]); };
+    /* posture au repos : humeur, élan de rotation et gestes, tirés au hasard toutes les 6 à 12 secondes */
+    const IDLE = ['roll', 'hand', 'flex', 'shake', 'neck', 'guard'];
+    function alive(dt, k) {
+      const M = st.mood; st.b += dt * (1.5 + 2.2 * M.pant); st.tired = ease(st.tired, M.tired, k * 0.4); st.hips = ease(st.hips, M.hips, k * 0.4); st.look = st.look.map((v, i) => ease(v, st.lookT[i], k * 0.6));
+      const turn = dt ? (st.rot - st.seen) / dt : 0; st.seen = st.rot; st.spin = ease(st.spin, Math.max(-1.6, Math.min(1.6, turn * 0.35)), 1 - Math.exp(-4 * dt));
+      if (still) return Moves.idle({ s: 1.2, b: 0, tired: st.tired, hips: st.hips });
+      const s = (last - st.t0) / 1000;
+      if (st.g && (st.g.q += dt / Moves.GESTURES[st.g.k].d) >= 1) { st.g = null; st.next = s + 6 + Math.random() * 6; }
+      if (!st.g && !st.move && s > st.next) { const l = IDLE.filter(x => x !== st.last && !(M.hips && x !== 'neck') && !(M.tired > 0.5 && ['guard', 'flex', 'shake'].includes(x)) && !(st.lookT[1] && ['hand', 'flex', 'guard'].includes(x))); st.last = l[Math.floor(Math.random() * l.length)]; st.g = { k: st.last, q: 0 }; }
+      return Moves.idle({ s, b: st.b, tired: st.tired, hips: st.hips, spin: st.spin, look: st.look, g: st.g });
+    }
     let last = performance.now(), raf = 0;
     function draw(now) {
       const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now;
@@ -354,7 +384,7 @@ const Body = (() => {
       if (st.burst >= 0) { st.burst += dt; if (st.burst > 1.6) st.burst = -1; }
       /* mouvement montré : on fond la pose précédente dans la nouvelle, puis le matériel apparaît */
       st.mix = Math.min(1, st.mix + dt * 2.6); st.calm = ease(st.calm, st.move ? 1 : 0, k);
-      let want = REST; st.gear = [];
+      let want = REST; st.gear = []; if (!st.move) want = Moves.solve(alive(dt, k)).M; else st.seen = st.rot;
       if (st.move) { const c = st.hold === null ? Moves.clockOf(st.move, Math.max(0, now - st.since) / 1000, still) : { t: st.hold, k: 0, e: 1 }, r = Moves.solve(st.move.f(c.t)); want = r.M; st.phase = c.k; st.gear = st.move.g(r.J, c.t); st.heat.forEach((v, i) => { st.heat[i] = ease(v, st.heatT[i] * c.e, 1 - Math.exp(-5 * dt)); }); }
       if (st.mix < 1 && st.from) { const q = st.mix * st.mix * (3 - 2 * st.mix); for (let i = 0; i < 256; i++) st.bones[i] = st.from[i] + (want[i] - st.from[i]) * q; } else st.bones.set(want);
       if (!ready) return;
@@ -362,11 +392,13 @@ const Body = (() => {
       const [, VP] = matrices(), T = ((now - st.t0) / 1000) % 3600;
       const use = P => { gl.useProgram(P.p); gl.bindVertexArray(P.v); gl.uniform1f(P.u.uT, still ? 4 : T); gl.uniform1f(P.u.uTier, st.tier); gl.uniform1f(P.u.uBurst, st.burst); gl.uniform1f(P.u.uStill, still ? 1 : 0); gl.uniformMatrix4fv(P.u.uVP, false, VP); };
       use(B); const u = B.u; gl.uniformMatrix4fv(u.uBones, false, st.bones);
-      gl.uniformMatrix3fv(u.uR, false, R); gl.uniform1fv(u.uHeat, st.heat); gl.uniform1fv(u.uSel, st.sel); gl.uniform1fv(u.uGrow, st.grow); gl.uniform1f(u.uScan, st.scan); gl.uniform1f(u.uPulse, still ? 0.5 : 0.5 + 0.5 * Math.sin(now / 420));
+      gl.uniformMatrix3fv(u.uR, false, R); gl.uniform1fv(u.uHeat, st.heat); gl.uniform1fv(u.uSel, st.sel); gl.uniform1fv(u.uGrow, st.grow); gl.uniform1f(u.uBreath, still || st.move ? 0 : 0.45 + 0.45 * Math.sin(st.b)); gl.uniform1f(u.uGhost, 0); gl.uniform1f(u.uScan, st.scan); gl.uniform1f(u.uPulse, still ? 0.5 : 0.5 + 0.5 * Math.sin(now / 420));
       const body = (pass, shell, face) => { gl.cullFace(face); gl.uniform1f(u.uPass, pass); gl.uniform1f(u.uShell, shell); gl.drawElements(gl.TRIANGLES, mesh.I.length, gl.UNSIGNED_INT, 0); };
       gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.depthMask(true); body(0, 0, gl.FRONT);
       if (st.tier > 2.5) body(2, 1.6 + st.tier * 0.45 + (still ? 0 : Math.sin(T * 1.7) * 0.4), gl.FRONT);
-      gl.clear(gl.DEPTH_BUFFER_BIT); body(1, 0, gl.BACK);
+      gl.clear(gl.DEPTH_BUFFER_BIT); gl.depthMask(false); gl.uniform1f(u.uPass, 3); gl.uniform1f(u.uShell, 0); gl.cullFace(gl.BACK);
+      [-1, 1].forEach(g => { gl.uniform1f(u.uGhost, g); gl.drawElements(gl.TRIANGLES, headN, gl.UNSIGNED_INT, headAt * 4); }); gl.uniform1f(u.uGhost, 0); gl.depthMask(true);
+      body(1, 0, gl.BACK);
       gl.disable(gl.CULL_FACE);
       if (st.gear.length) { use(E); gl.uniformMatrix3fv(E.u.uR, false, R); gl.uniform1f(E.u.uShow, Math.max(0, st.mix * 2 - 1)); st.gear.forEach(g => { gl.uniform1f(E.u.uKind, g.k); gl.uniformMatrix4fv(E.u.uM, false, gearMat(g)); gl.drawArrays(gl.TRIANGLES, ...gear.part[g.t]); }); }
       gl.depthMask(false);
@@ -388,11 +420,18 @@ const Body = (() => {
       if (!id) return; const v = VIEW[m], dx = Math.sin(v[0]), dz = Math.cos(v[0]); let n = 0, cx = 0, cy = 0, cz = 0;
       const { P, N, M } = mesh, ok = i => M[i * 2] === id && P[i * 3] > 0.5 && N[i * 3] * 0.2 + N[i * 3 + 2] * Math.sign(dz) > 0.3;
       for (let i = 0; i < M.length / 2; i++) if (ok(i)) { n++; cx += P[i * 3]; cy += P[i * 3 + 1]; cz += P[i * 3 + 2]; }
-      cx /= n; cy /= n; cz /= n; let best = 1e9; for (let i = 0; i < M.length / 2; i++) if (ok(i)) { const d = Math.hypot(P[i * 3] - cx, P[i * 3 + 1] - cy, P[i * 3 + 2] - cz); if (d < best) { best = d; spots[m] = { p: [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], n: [N[i * 3], N[i * 3 + 1], N[i * 3 + 2]] }; } }
+      cx /= n; cy /= n; cz /= n; let best = 1e9; for (let i = 0; i < M.length / 2; i++) if (ok(i)) { const d = Math.hypot(P[i * 3] - cx, P[i * 3 + 1] - cy, P[i * 3 + 2] - cz); if (d < best) { best = d; spots[m] = { i, p: [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], n: [N[i * 3], N[i * 3 + 1], N[i * 3 + 2]] }; } }
     });
+    /* position d'un point de la surface dans la posture affichée */
+    function posed(i, out, o = 0) {
+      const { P } = mesh, x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], b = st.bones; let X = 0, Y = 0, Z = 0;
+      for (let q = 0; q < 4; q++) { const w = skin.K[i * 4 + q], j = skin.B[i * 4 + q] * 16; if (!w) continue; X += w * (b[j] * x + b[j + 4] * y + b[j + 8] * z + b[j + 12]); Y += w * (b[j + 1] * x + b[j + 5] * y + b[j + 9] * z + b[j + 13]); Z += w * (b[j + 2] * x + b[j + 6] * y + b[j + 10] * z + b[j + 14]); }
+      out[o] = X; out[o + 1] = Y; out[o + 2] = Z; return out;
+    }
+    const twin = {}; Object.entries(spots).forEach(([m, s]) => { const { P } = mesh; let best = 1e9; for (let i = 0; i < P.length / 3; i++) { const d = Math.hypot(P[i * 3] + s.p[0], P[i * 3 + 1] - s.p[1], P[i * 3 + 2] - s.p[2]); if (d < best) { best = d; twin[m] = i; } } });
     function locate(m, side) {
       const s = spots[m]; if (!s || !VPm) return null; const [c, sn] = cam(); let bestS = null;
-      [1, -1].forEach(k => { const x = s.p[0] * k, [, y, z] = s.p, w = x * VPm[3] + z * VPm[11] + VPm[15], nz = -sn * s.n[0] * k + c * s.n[2], px = ((x * VPm[0] + z * VPm[8]) / w * 0.5 + 0.5) * canvas.clientWidth, q = { x: px, y: (0.5 - (y * VPm[5] + VPm[13]) / w * 0.5) * canvas.clientHeight, seen: nz > 0.05 }; if (!bestS || (side > 0 ? q.x > bestS.x : q.x < bestS.x)) bestS = q; });
+      [1, -1].forEach(k => { const [x, y, z] = posed(k > 0 ? s.i : twin[m], []), w = x * VPm[3] + z * VPm[11] + VPm[15], nz = -sn * s.n[0] * k + c * s.n[2], px = ((x * VPm[0] + z * VPm[8]) / w * 0.5 + 0.5) * canvas.clientWidth, q = { x: px, y: (0.5 - (y * VPm[5] + VPm[13]) / w * 0.5) * canvas.clientHeight, seen: nz > 0.05 }; if (!bestS || (side > 0 ? q.x > bestS.x : q.x < bestS.x)) bestS = q; });
       return bestS;
     }
     const loop = now => { if (st.on && !document.hidden) draw(now); raf = requestAnimationFrame(loop); };
@@ -402,7 +441,7 @@ const Body = (() => {
     function pick(cx, cy) {
       const r = canvas.getBoundingClientRect(), [f] = matrices(), nx = ((cx - r.left) / r.width * 2 - 1) * aspect / f, ny = (1 - (cy - r.top) / r.height * 2) / f, [c, s] = cam();
       const inv = (x, z) => [c * x - s * z, s * x + c * z];
-      const [ex, ez] = inv(0, dist), [dx, dz] = inv(nx, -1), E = [ex, st.y, ez], D = [dx, ny, dz], { P, I, M } = mesh; let best = 1e9, hit = 0;
+      const [ex, ez] = inv(0, dist), [dx, dz] = inv(nx, -1), E = [ex, st.y, ez], D = [dx, ny, dz], { I, M } = mesh, P = new Float32Array(mesh.P.length); for (let i = 0; i < P.length / 3; i++) posed(i, P, i * 3); let best = 1e9, hit = 0;
       for (let t = 0; t < I.length; t += 3) {
         const a = I[t] * 3, b = I[t + 1] * 3, g = I[t + 2] * 3;
         const e1 = [P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], e2 = [P[g] - P[a], P[g + 1] - P[a + 1], P[g + 2] - P[a + 2]];
@@ -441,6 +480,11 @@ const Body = (() => {
       /* fait exécuter un exercice au personnage ; null : retour debout */
       perform(id) { const m = id ? Moves.MOVES[id] || null : null; if (m === st.move) return; st.from = new Float32Array(st.bones); st.mix = 0; st.move = m; st.since = performance.now() + 250; st.hold = null; if (m) turn(m.v[0]); },
       phase: () => st.move ? st.phase : null,
+      /* humeur au repos : tired 0 à 1, pant respiration forte 0 à 1, hips mains sur les hanches 0 ou 1 */
+      mood(m) { st.mood = Object.assign({ tired: 0, pant: 0, hips: 0 }, m); },
+      gesture(k) { if (!still && !st.move) st.g = { k, q: 0 }; },
+      /* la tête se tourne vers le muscle touché */
+      watch(m) { const v = VIEW[m]; st.lookT = v ? [Math.max(-4, Math.min(30, (142 - v[1]) * 0.3)), Math.cos(v[0]) < 0 ? 46 : 20] : [0, 0]; },
       heat(map) { MUSCLES.forEach((m, i) => { st.heatT[i] = map[m] || 0; }); },
       select(set) { MUSCLES.forEach((m, i) => { st.selT[i] = set.has(m) ? 1 : 0; }); },
       look(m) { const v = VIEW[m]; if (v) { turn(v[0]); st.yT = v[1]; st.zoomT = v[2]; } },
