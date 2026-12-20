@@ -40,7 +40,7 @@ function migrate(d) { if (!d || typeof d !== 'object') throw new Error('sauvegar
 const blank = () => ({
   v: SAVE, setup: false, xp: 0, app: 0, out: { d: null, n: 0 },      /* app : dernière version vue ; out : dernière sauvegarde hors du téléphone */
   seen: {}, skip: {},                                                /* tutoriels déjà vus ; évolutions refusées, jusqu'à une date */
-  prof: { eq: [], places: {}, place: 'home', auto: true, lvl: 1, goal: 'muscle', min: 45, days: [1, 3, 5], hour: '18:30', sound: true, kg: 0, cm: 0, sex: '', fat: null, bones: true, veins: true, sport: '', warm: false, cool: false },
+  prof: { eq: [], places: {}, place: 'home', auto: true, lvl: 1, goal: 'muscle', min: 45, days: [1, 3, 5], hour: '18:30', sound: true, kg: 0, cm: 0, sex: '', fat: null, bones: true, veins: true, skin: true, kgs: [], fatRef: null, sport: '', warm: false, cool: false },
   streak: { n: 0, best: 0, shields: 0, fuel: 0, eval: null },
   tests: [], testing: null,                                          /* tests de départ ; test en cours */
   paused: false, sessions: [], plan: null, active: null, contracts: {}, badges: {}, notice: null,
@@ -65,7 +65,10 @@ function adopt(d) {
     .map(x => Object.assign({}, x, { dur: +x.dur || 0, xp: +x.xp || 0, at: +x.at || +day(x.date), prs: (x.prs || []).map(was) }, x.cardio ? { cardio: Cardio.clean(x.cardio) } : {}, sortOut([...x.ex, ...(x.aside || [])])));
   const isDay = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d), dated = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(x => isDay(x[0])));
   s.prof.kg = +s.prof.kg || 0; s.prof.cm = +s.prof.cm || 0; if (!['m', 'f'].includes(s.prof.sex)) s.prof.sex = '';
-  if (![0, 1, 2, 3, 4].includes(s.prof.fat)) s.prof.fat = null; if (!SPORTS[s.prof.sport]) s.prof.sport = ''; s.prof.bones = s.prof.bones !== false; s.prof.veins = s.prof.veins !== false; s.cardio = Cardio.adopt(d.cardio);
+  if (![0, 1, 2, 3, 4].includes(s.prof.fat)) s.prof.fat = null; if (!SPORTS[s.prof.sport]) s.prof.sport = ''; s.prof.bones = s.prof.bones !== false; s.prof.veins = s.prof.veins !== false; s.prof.skin = s.prof.skin !== false; s.cardio = Cardio.adopt(d.cardio);
+  /* pesées : [jour, kg] ; repère de corpulence : le poids au moment où elle a été choisie */
+  s.prof.kgs = (Array.isArray(s.prof.kgs) ? s.prof.kgs : []).filter(x => Array.isArray(x) && isDay(x[0]) && +x[1] >= 30 && +x[1] <= 250).map(x => [x[0], +x[1]]).slice(-400);
+  const r = s.prof.fatRef; s.prof.fatRef = r && +r.kg >= 30 && [0, 1, 2, 3, 4].includes(r.f) ? { kg: +r.kg, f: r.f } : s.prof.kg && s.prof.fat !== null ? { kg: s.prof.kg, f: s.prof.fat } : null;
   s.tests = (Array.isArray(d.tests) ? d.tests : []).filter(x => x && isDay(x.d)).map(x => Object.assign({}, x, { pushId: x.pushId === 'pushup' ? 'pushup' : 'incpushup' })); s.testing = d.testing && typeof d.testing === 'object' && d.testing.v ? d.testing : null;
   s.out = Object.assign(blank().out, d.out); s.app = +s.app || 0;
   s.goals = (Array.isArray(d.goals) ? d.goals : []).map(g => g && Object.assign(g, { id: was(g.id) })).filter(g => g && EXO[g.id] && isDay(g.start) && isDay(g.end) && g.r > 0); s.noGoal = Object.assign({}, d.noGoal); s.won = (Array.isArray(d.won) ? d.won : []).map(g => g && Object.assign(g, { id: was(g.id) })).filter(g => g && EXO[g.id] && isDay(g.at)); s.rests = dated(d.rests);
@@ -185,6 +188,21 @@ const setText = (id, s) => { const e = EXO[id]; return e.u === 's' ? `${s.r} s` 
 /* ---------- Chaleur : fatigue récente de chaque muscle, qui retombe en 2 à 3 jours ---------- */
 /* un étirement ne compte pas comme un effort, un saut pour une demi-série */
 const loadOf = ex => { const m = {}; ex.forEach(x => { const e = EXO[x.id], n = x.sets.length * (e.k === 'plyo' ? 0.5 : 1); if (e.k === 'flex') return; e.p.forEach(k => { m[k] = (m[k] || 0) + n; }); e.s.forEach(k => { m[k] = (m[k] || 0) + n * 0.4; }); }); return m; };
+/* Corpulence du double, de 0 à 4 sans palier : celle choisie, puis suivie avec le poids. Taux de masse grasse au milieu de chaque choix ;
+   un kilo pris ou perdu depuis le choix compte pour trois quarts de graisse, le reste pour les muscles et l'eau. */
+const FAT_PCT = { m: [8, 12.5, 18.5, 26, 34], f: [15, 21, 27.5, 34.5, 42] };
+function bodyFat() {
+  const p = S.prof, f = p.fat ?? 1, r = p.fatRef; if (!r || !p.kg || Math.abs(p.kg - r.kg) < 0.3) return f;
+  const T = FAT_PCT[p.sex] || FAT_PCT.m.map((v, i) => (v + FAT_PCT.f[i]) / 2);
+  const pct = T[r.f], bf = Math.max(3, (r.kg * pct / 100 + (p.kg - r.kg) * 0.75) / p.kg * 100);
+  if (bf <= T[0]) return 0; if (bf >= T[4]) return 4;
+  let i = 0; while (bf > T[i + 1]) i++; return i + (bf - T[i]) / (T[i + 1] - T[i]);
+}
+/* nouvelle pesée : une par jour (la dernière compte) ; le premier poids connu sert de repère à la corpulence choisie */
+function weighed(kg, before) {
+  const p = S.prof, d = iso(); if (p.kgs.length && p.kgs[p.kgs.length - 1][0] === d) p.kgs.pop(); p.kgs.push([d, kg]); if (p.kgs.length > 400) p.kgs.shift();
+  if (!p.fatRef && p.fat !== null) p.fatRef = { kg: before || kg, f: p.fat };
+}
 function heatMap() {
   const h = {}, now = +clock();
   for (let i = S.sessions.length - 1; i >= 0; i--) {

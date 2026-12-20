@@ -80,7 +80,7 @@ function placeTags() {
 }
 function paintBody() {
   if (!body || ui.demo) return;
-  body.shape(S.prof.sex, S.prof.fat ?? 1); body.xray(S.prof.bones); body.veins(S.prof.veins, Cardio.score() ?? 0.25); evolve();
+  body.shape(S.prof.sex, bodyFat()); body.skin(S.prof.skin); body.xray(S.prof.bones); body.veins(S.prof.veins, Cardio.score() ?? 0.25); evolve();
   if (Start.testing()) { const id = Start.exo(); body.heat(id ? lit(id) : {}); body.select(new Set()); return; }
   const sc = ui.screen, wide = innerWidth >= 900;
   const on = sc === 'live' && S.cardio.live, moving = on && on.run, bpm = moving ? CardioUI.pulse() : 0;
@@ -617,7 +617,7 @@ sheet.addEventListener('close', () => { home(); ui.brief = null; ui.again = null
 /* poids et taille : on ne redessine que les conseils, pour ne pas perdre l'appui sur le bouton suivant */
 document.addEventListener('change', e => {
   const k = e.target.dataset.set; if (k !== 'kg' && k !== 'cm') return; const [lo, hi] = k === 'kg' ? [30, 250] : [120, 230], v = parseFloat(String(e.target.value).replace(',', '.')) || 0;
-  if (v && (v < lo || v > hi)) { e.target.value = S.prof[k] || ''; return toast(t(`Entre ${lo} et ${hi}`, `Between ${lo} and ${hi}`)); } S.prof[k] = v; save(); $('#tips').innerHTML = tips();
+  if (v && (v < lo || v > hi)) { e.target.value = S.prof[k] || ''; return toast(t(`Entre ${lo} et ${hi}`, `Between ${lo} and ${hi}`)); } const before = S.prof[k]; S.prof[k] = v; if (k === 'kg' && v && v !== before) { weighed(v, before); if (body) body.shape(S.prof.sex, bodyFat()); } save(); $('#tips').innerHTML = tips();
 });
 let width = innerWidth; addEventListener('resize', () => { if (innerWidth !== width) { width = innerWidth; if ((ui.screen === 'stats' && ui.stat === 'curves') || (ui.screen === 'cardio' && ui.ctab === 'form')) keepScroll(render); } });
 document.addEventListener('change', e => { if (e.target.dataset.set === 'exo') { ui.exo = e.target.value; keepScroll(render); $('[data-set="exo"]').focus(); } });
@@ -671,7 +671,7 @@ CardioUI.boot(); ui.screen = !S.setup ? 'hello' : S.cardio.live ? 'live' : S.act
 /* sauvegarde principale absente ou illisible : on reprend la dernière copie */
 if (!found) Vault.latest().then(c => { if (!c || S.setup) return; S = adopt(migrate(JSON.parse(c.data))); save(); checkStreak(); XP.set(S.xp); go(S.active ? 'run' : 'body'); toast(t('Progression retrouvée à partir d’une copie', 'Progress recovered from a copy')); }).catch(e => console.error(e));
 requestAnimationFrame(() => setTimeout(() => {
-  try { body = Body.create($('#body'), { still, sex: S.prof.sex, fat: S.prof.fat ?? 1, onFrame: placeTags, onPick(m) { if (ui.demo || ui.screen !== 'body') return; unpeek(); ui.sel.has(m) ? ui.sel.delete(m) : ui.sel.add(m); ui.last = ui.sel.has(m) ? m : null; buzz(12); const x = $('.tray .opts').scrollLeft; render(); $('.tray .opts').scrollLeft = x; Tour.picked(); } }); } catch (e) { console.error(e); }
+  try { body = Body.create($('#body'), { still, sex: S.prof.sex, fat: bodyFat(), onFrame: placeTags, onPick(m) { if (ui.demo || ui.screen !== 'body') return; unpeek(); ui.sel.has(m) ? ui.sel.delete(m) : ui.sel.add(m); ui.last = ui.sel.has(m) ? m : null; buzz(12); const x = $('.tray .opts').scrollLeft; render(); $('.tray .opts').scrollLeft = x; Tour.picked(); } }); } catch (e) { console.error(e); }
   if (!body) { $('#stage').innerHTML = `<p class="dim" style="padding:20px">${t('La 3D n’est pas disponible ici. Utilise la liste des muscles.', '3D is not available here. Use the muscle list.')}</p><div id="over" hidden></div>`; return; }
   window.body3d = body; render(); evolve(true); aim(); body.scan(); if (S.notice) wake(); if (S.setup && ui.screen === 'body' && !S.testing) Tour.start('home');
 }, 30));

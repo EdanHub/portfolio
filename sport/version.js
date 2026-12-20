@@ -1,7 +1,12 @@
 /* Numéro de version, lu par l'appli et par sw.js. À CHAQUE PUBLICATION : augmenter APP, sinon les téléphones
    gardent l'ancienne version. NEWS : ce qui est annoncé une fois après la mise à jour (facultatif). */
-self.APP = 11;
+self.APP = 12;
 self.NEWS = {
+  12: [
+    ['Ton double a maintenant deux couches : les muscles, avec leurs fibres et leurs sillons, puis la peau et la graisse par-dessus, translucides.', 'Your double now has two layers: muscles, with their fibres and grooves, then see-through skin and fat on top.'],
+    ['Les muscles grossissent avec leur niveau. La couche de graisse suit ta corpulence, puis ton poids quand tu le mets à jour.', 'Muscles grow with their level. The fat layer follows your build, then your weight when you update it.'],
+    ['Rendu plus net : plus de marches sur les bords des muscles. La peau se cache dans Réglages, Mon avatar.', 'Sharper rendering: no more steps along muscle edges. Hide the skin in Settings, My avatar.']
+  ],
   11: [
     ['Nouvel onglet Cardio : course, marche, vélo, fractionné, avec chrono guidé, voix et distance par GPS.', 'New Cardio tab: run, walk, bike, intervals, with a guided timer, voice and GPS distance.'],
     ['Un plan cardio placé autour de ta muscu : loin des jours de jambes, et la fatigue des deux compte ensemble.', 'A cardio plan built around your lifting: away from leg days, with the fatigue of both counted together.'],
