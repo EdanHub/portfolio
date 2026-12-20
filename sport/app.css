@@ -59,7 +59,7 @@ canvas.xp { display: block; width: 100%; height: 34px; } #hud canvas.xp { flex: 
 .lv { margin-top: 12px; align-items: baseline; } .lv b { font-size: 22px; font-weight: 600; font-stretch: 78%; transform-origin: 0 50%; } .lv .pop { animation: pop .6s cubic-bezier(.2, .8, .2, 1); } @keyframes pop { 0% { transform: scale(1.7); color: var(--amber); } 100% { transform: scale(1); } }
 
 /* ---------- Profil et courbes ---------- */
-.tabs { display: flex; gap: 22px; border-bottom: 1px solid var(--line); margin: -8px 0 24px; } .tabs button { min-height: 46px; color: var(--dim); font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; } .tabs [aria-selected="true"] { color: var(--ink); border-color: var(--hot); }
+.tabs { display: flex; justify-content: space-between; gap: 8px; font-stretch: 86%; border-bottom: 1px solid var(--line); margin: -8px 0 24px; } .tabs button { min-height: 46px; color: var(--dim); font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; } .tabs [aria-selected="true"] { color: var(--ink); border-color: var(--hot); }
 .marks li { display: grid; grid-template-columns: 92px 1fr 40px; gap: 0 14px; align-items: center; padding: 9px 0; } .marks .bar { margin: 0; } .marks b { font-size: 26px; text-align: right; } .marks small { grid-column: 1 / 4; font-size: 14px; color: var(--dim); margin-top: 3px; }
 .weak { margin-bottom: 18px; } .weak li { padding: 12px 0; border-top: 1px solid var(--line); line-height: 1.4; } .weak li:first-child { border: 0; padding-top: 0; } .weak b { font-weight: 600; font-size: 18px; }
 .lead { display: flex; align-items: flex-end; gap: 12px; line-height: 1.25; margin-bottom: 8px; } .lead .num { font-size: 46px; white-space: nowrap; } .lead span { font-size: 14px; }
@@ -135,6 +135,19 @@ dialog:focus { outline: 0; } dialog::backdrop { background: rgb(4 6 11 / .72); }
 dialog header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; } dialog footer { position: sticky; bottom: calc(-22px - env(safe-area-inset-bottom)); background: var(--bg); padding: 14px 0 calc(22px + env(safe-area-inset-bottom)); margin-bottom: calc(-22px - env(safe-area-inset-bottom)); }
 #toast { position: fixed; left: 50%; bottom: calc(82px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: var(--bg); font-weight: 500; padding: 11px 18px; width: max-content; max-width: calc(100vw - 32px); z-index: 20; opacity: 0; pointer-events: none; transition: opacity .2s; } #toast.on { opacity: 1; }
 
+/* ---------- Mouvements, objectifs, récupération ---------- */
+.exos .nm { display: block; min-height: 44px; line-height: 1.35; grid-column: 1; grid-row: 1 / 3; } .exos .nm b::before { content: ''; display: inline-block; border: 5px solid transparent; border-left: 8px solid var(--ice); border-right: 0; margin-right: 8px; } .exos .nm .dim { display: block; } .exos .nm:hover b { color: var(--ice); }
+.exos .q { text-align: right; line-height: 1.25; } .exos .q small { display: block; font-size: 14px; color: var(--dim); font-stretch: 88%; } .exos.aims { margin: 8px 0 14px; } .exos.aims li { align-items: start; } .exos.aims .q small { color: var(--amber); font-size: 16px; }
+#demo { position: relative; height: 40dvh; min-height: 220px; margin: -6px calc(var(--pad) * -1) 14px; } .phase { position: absolute; left: var(--pad); bottom: 4px; font-size: 22px; font-weight: 600; font-stretch: 78%; pointer-events: none; text-shadow: 0 0 12px var(--bg), 0 0 4px var(--bg); }
+.tips { line-height: 1.4; } dl.tips:not(:empty) { margin-top: 16px; } .tips dt { font-weight: 600; } .tips dd { margin: 0 0 12px; color: var(--dim); }
+.brief { margin-bottom: 8px; } .brief button { display: flex; width: 100%; gap: 10px; align-items: baseline; min-height: 44px; padding: 9px 0; line-height: 1.3; } .brief .dim { flex: 0 0 92px; font-size: 14px; } .brief b { font-weight: 600; min-width: 0; }
+.st { font-variant-numeric: tabular-nums; color: var(--ice); } .st.easy { color: var(--amber); } .st.rest { color: var(--hot); }
+.target { margin-top: 8px; line-height: 1.35; } .target b { font-weight: 600; font-size: 18px; } .to .num { font-size: 30px; margin-left: 12px; }
+.effort { margin: 14px 0; } .effort p { margin-bottom: 8px; }
+.size label { flex: 1; min-width: 0; font-size: 14px; color: var(--dim); } .size input { display: block; width: 100%; margin-top: 4px; color: var(--ink); }
+
+#app[data-screen="run"] ~ #toast { bottom: auto; top: calc(14px + env(safe-area-inset-top)); }
+
 /* ---------- Grand écran : le corps reste à gauche, le contenu à droite ---------- */
 @media (min-width: 900px) {
   #app { max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) 480px; grid-template-rows: auto minmax(0, 1fr) auto; }
@@ -142,7 +155,7 @@ dialog header { display: flex; justify-content: space-between; align-items: cent
   #app #view, #app[data-screen="body"] #view { grid-column: 2; grid-row: 1 / 3; padding: 32px 36px; overflow-y: auto; border-left: 1px solid var(--line); } #app:is([data-screen="run"], [data-screen="end"], [data-screen="hello"]) #view { grid-row: 1 / 4; padding: 32px 36px; }
   #nav { grid-column: 2; grid-row: 3; border-left: 1px solid var(--line); padding-inline: 28px; }
   #app #hud canvas.xp { grid-row: 2; width: 270px; margin: -14px 0 0; } .vit, .peek { left: 36px; top: 150px; } .tray .opts { flex-wrap: wrap; } .callout, .flip { bottom: 28px; } .callout { left: 36px; } .flip { right: 36px; }
-  #toast { bottom: 40px; } dialog { margin: auto; border: 1px solid var(--edge); max-height: 86dvh; }
+  #over .phase { left: 36px; bottom: 28px; } #toast { bottom: 40px; } dialog { margin: auto; border: 1px solid var(--edge); max-height: 86dvh; }
 }
-@media (max-height: 700px) and (max-width: 899px) { .clock .num { font-size: 84px; } h1 { font-size: 29px; } .dial button { height: 64px; } }
+@media (max-height: 700px) and (max-width: 899px) { .clock { padding: 0 0 4px; } .clock .num { font-size: 60px; margin: 4px 0 8px; } .effort { margin: 8px 0; } h1 { font-size: 29px; } .dial button { height: 64px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }

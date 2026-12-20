@@ -66,7 +66,7 @@ function plateau(m) {
 function weakSpots() {
   if (!analysed()) return [];
   const { m: sets, last } = weeklySets(), ms = watched(), ratio = m => (sets[m] || 0) / targetOf(m), mean = ms.reduce((a, m) => a + Math.min(1.2, ratio(m)), 0) / ms.length, out = [];
-  ms.forEach(m => {
+  ms.filter(m => !Object.keys(S.pain).some(z => ZONES[z].m.includes(m))).forEach(m => {      /* une zone douloureuse n'est jamais « en retard » */
     const n = Math.round(sets[m] || 0), goal = targetOf(m), r = ratio(m), f = FACING[m], gap = `${n}/${goal}`; let score = 0, why = '', fix = '', tag = '';
     const more = Math.min(4, Math.max(1, goal - n)), add = t(`Ajoute ${pl(more, 'série', 'séries')} par semaine${goal - n > 4 ? ' pour commencer' : ''}.`, `Add ${pl(more, 'set', 'sets')} a week${goal - n > 4 ? ' to start with' : ''}.`);
     if (!sets[m]) { score = 1; tag = t('à l’arrêt', 'idle'); fix = add; const ago = last[m] ? Math.round((+day(iso()) - +day(last[m])) / DAY) : 0; why = ago ? t(`Pas travaillé depuis ${ago} jours.`, `Not trained for ${ago} days.`) : t('Jamais travaillé jusqu’ici.', 'Never trained so far.'); }
@@ -88,9 +88,9 @@ function playerStats() {
   const even = pairs.map(([a, b]) => Math.min(sets[a] || 0, sets[b] || 0) / Math.max(sets[a] || 0, sets[b] || 0));
   const l = inOrder(); let due = 0, kept = 0;
   if (l.length) for (let i = WINDOW; i >= 0; i--) { const d = addDays(iso(), -i); if (d < l[0].date || !isSlot(d) || (d === iso() && !held(d))) continue; due++; if (held(d)) kept++; }
-  const full = ms.filter(m => (sets[m] || 0) >= targetOf(m) * 0.95).length;
+  const full = ms.filter(m => (sets[m] || 0) >= targetOf(m) * 0.95).length, tier = strengthTier();
   return [
-    { k: 'force', n: t('Force', 'Strength'), v: load === null ? 0 : clamp(1 - Math.exp(-load / 0.4)), d: load === null ? t('Se mesure sur les exercices avec charge', 'Measured on loaded exercises') : t(`${pct(load)} de charge depuis tes débuts`, `${pct(load)} load since you started`) },
+    tier ? { k: 'force', n: t('Force', 'Strength'), v: clamp(tier.r / 1.35), d: t(`${tr(tier.n)} pour ton gabarit${load === null ? '' : `, ${pct(load)} depuis tes débuts`}`, `${tr(tier.n)} for your build${load === null ? '' : `, ${pct(load)} since you started`}`) } : { k: 'force', n: t('Force', 'Strength'), v: load === null ? 0 : clamp(1 - Math.exp(-load / 0.4)), d: load === null ? t('Se mesure sur les exercices avec charge', 'Measured on loaded exercises') : t(`${pct(load)} de charge depuis tes débuts`, `${pct(load)} load since you started`) },
     { k: 'hold', n: t('Endurance', 'Endurance'), v: hold === null ? 0 : clamp(1 - Math.exp(-hold / 0.5)), d: hold === null ? t('Se mesure au poids du corps et au temps', 'Measured on bodyweight and timed exercises') : t(`${pct(hold)} de reps et de temps tenu depuis tes débuts`, `${pct(hold)} reps and hold time since you started`) },
     { k: 'volume', n: t('Volume', 'Volume'), v: clamp(ms.reduce((a, m) => a + Math.min(1, (sets[m] || 0) / targetOf(m)), 0) / ms.length), d: t(`${full} muscles sur ${ms.length} ont assez de séries`, `${full} of ${ms.length} muscles get enough sets`) },
     { k: 'balance', n: t('Équilibre', 'Balance'), v: clamp(even.length ? even.reduce((a, b) => a + b, 0) / even.length : 0), d: t('Muscles opposés travaillés autant l’un que l’autre', 'Opposing muscles trained equally') },
@@ -103,7 +103,7 @@ function playerStats() {
 const within = xp => { const l = levelOf(xp); return (xp - xpFor(l)) / (xpFor(l + 1) - xpFor(l)); };
 const tierOf = xp => Math.min(6.4, (levelOf(xp) - 1 + within(xp)) / 5);
 const rankAt = l => Math.min(RANKS.length - 1, Math.floor((l - 1) / 5));
-const growth = () => Object.fromEntries(Object.entries(muscleLevels()).map(([m, x]) => [m, 1 - Math.exp(-x.sets / 220)]));
+const growth = () => Object.fromEntries(Object.entries(muscleState()).map(([m, x]) => [m, Math.min(1, x.x * 1.15)]));
 const RANK_FX = [
   ['Un hologramme instable, une barre simple.', 'An unstable hologram, a plain bar.'],
   ['Des circuits se tracent entre les muscles, un reflet parcourt la barre.', 'Circuits trace the muscles, a glint runs along the bar.'],

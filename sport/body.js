@@ -181,11 +181,12 @@ const Body = (() => {
   vec3 gold(){ return vec3(1.,.78,.42); }
   `;
   const VS = COMMON + `
-  in vec3 aP; in vec3 aN; in vec2 aM;
-  uniform mat4 uVP; uniform mat3 uR; uniform float uHeat[16]; uniform float uSel[16]; uniform float uGrow[16]; uniform float uShell; uniform float uStill;
+  in vec3 aP; in vec3 aN; in vec2 aM; in vec4 aB; in vec4 aW;
+  uniform mat4 uBones[16]; uniform mat4 uVP; uniform mat3 uR; uniform float uHeat[16]; uniform float uSel[16]; uniform float uGrow[16]; uniform float uShell; uniform float uStill;
   out vec3 vN; out vec3 vP; out vec3 vV; out float vHeat; out float vSel; out float vEdge; out float vMus;
-  void main(){ int id=int(aM.x+.5); vP=aP; vN=uR*aN;
-    vec3 p=aP+aN*(uGrow[id]*smoothstep(.1,3.2,aM.y)+uShell);
+  void main(){ int id=int(aM.x+.5); vP=aP;
+    mat4 K=uBones[int(aB.x+.5)]*aW.x+uBones[int(aB.y+.5)]*aW.y+uBones[int(aB.z+.5)]*aW.z+uBones[int(aB.w+.5)]*aW.w; vN=uR*normalize(mat3(K)*aN);
+    vec3 p=(K*vec4(aP+aN*(uGrow[id]*smoothstep(.1,3.2,aM.y)+uShell),1.)).xyz;
     vec3 w=uR*(p-vec3(0.,90.,0.)); vV=normalize(vec3(0.,0.,520.)-w);
     vHeat=uHeat[id]; vSel=uSel[id]; vEdge=aM.y; vMus=id==0?0.:1.; gl_Position=uVP*vec4(p,1.);
     /* signal faible : de fines tranches glissent de côté */
@@ -264,10 +265,33 @@ const Body = (() => {
   const PFS = COMMON + `
   in float vA; out vec4 o; void main(){ float d=length(gl_PointCoord-.5)*2.; o=vec4(mix(iceOf(),gold(),on(4.6)*.6)*pow(max(0.,1.-d),1.6)*vA*1.3,0.); }`;
 
+  /* Matériel : formes simples, en verre bleuté (supports) ou ambré (charge) */
+  const GVS = COMMON + `
+  in vec3 aP; in vec3 aN; uniform mat4 uVP; uniform mat4 uM; uniform mat3 uR; out vec3 vN; out vec3 vV; out vec3 vL;
+  void main(){ vec4 w=uM*vec4(aP,1.); vL=aP; vN=uR*normalize(transpose(inverse(mat3(uM)))*aN); vV=normalize(vec3(0.,0.,520.)-uR*(w.xyz-vec3(0.,90.,0.))); gl_Position=uVP*w; }`;
+  const GFS = COMMON + `
+  in vec3 vN; in vec3 vV; in vec3 vL; uniform float uKind; uniform float uShow; out vec4 o;
+  void main(){ float f=abs(dot(normalize(vN),normalize(vV))), rim=pow(1.-f,1.6); vec3 c=uKind>.5?vec3(1.,.66,.26):iceOf()*.34; float a=uKind>.5?.62:.22; o=vec4(c*(.16+.34*f+rim*.9)*uShow,a*uShow); }`;
+  /* cylindre (rayon 1, hauteur 1), boîte (côté 1) et boule (rayon 1) dans un seul tampon */
+  function gearMesh() {
+    const P = [], N = [], part = [], tri = (...v) => v.forEach(([p, n]) => { P.push(...p); N.push(...n); }), S = 18, c = k => Math.cos(k / S * 2 * Math.PI), s = k => Math.sin(k / S * 2 * Math.PI), cut = () => { const a = part.length ? part[part.length - 1][0] + part[part.length - 1][1] : 0; part.push([a, P.length / 3 - a]); };
+    for (let k = 0; k < S; k++) { const a = [c(k), 0, s(k)], b = [c(k + 1), 0, s(k + 1)], A = [a[0], 1, a[2]], B = [b[0], 1, b[2]]; tri([a, a], [A, a], [B, b]); tri([a, a], [B, b], [b, b]); tri([[0, 1, 0], [0, 1, 0]], [B, [0, 1, 0]], [A, [0, 1, 0]]); tri([[0, 0, 0], [0, -1, 0]], [a, [0, -1, 0]], [b, [0, -1, 0]]); } cut();
+    [0, 1, 2].forEach(ax => [-1, 1].forEach(sg => { const n = [0, 0, 0]; n[ax] = sg; const q = (u, v) => { const p = [0, 0, 0]; p[ax] = sg / 2; p[(ax + 1) % 3] = u / 2; p[(ax + 2) % 3] = v / 2; return [p, n]; }; tri(q(-1, -1), q(1, -1), q(1, 1)); tri(q(-1, -1), q(1, 1), q(-1, 1)); })); cut();
+    const U = (i, j) => { const a = i / 10 * Math.PI, p = [Math.sin(a) * c(j), Math.cos(a), Math.sin(a) * s(j)]; return [p, p]; }; for (let i = 0; i < 10; i++) for (let j = 0; j < S; j++) { tri(U(i, j), U(i + 1, j), U(i + 1, j + 1)); tri(U(i, j), U(i + 1, j + 1), U(i, j + 1)); } cut();
+    return { P: new Float32Array(P), N: new Float32Array(N), part };
+  }
+  function gearMat(g) {
+    const M = new Float32Array(16); M[15] = 1;
+    if (g.t === 0) { const d = [g.b[0] - g.a[0], g.b[1] - g.a[1], g.b[2] - g.a[2]], y = norm(d), x = norm(Math.abs(y[0]) < 0.9 ? cross(y, [1, 0, 0]) : cross(y, [0, 0, 1])), z = cross(x, y); x.forEach((v, i) => { M[i] = v * g.r; M[4 + i] = d[i]; M[8 + i] = z[i] * g.r; M[12 + i] = g.a[i]; }); }
+    else if (g.t === 1) { const a = g.pitch * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), [w, h, d] = g.size; M[0] = w; M[5] = c * h; M[6] = s * h; M[9] = -s * d; M[10] = c * d; M[12] = g.c[0]; M[13] = g.c[1]; M[14] = g.c[2]; }
+    else { M[0] = M[5] = M[10] = g.r; M[12] = g.c[0]; M[13] = g.c[1]; M[14] = g.c[2]; }
+    return M;
+  }
+
   function create(canvas, { onPick, still, onFrame } = {}) {
     const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true });
     if (!gl) return null;
-    const mesh = buildMesh();
+    const mesh = buildMesh(), skin = Moves.bind(mesh.P, mesh.I), gear = gearMesh(), REST = Moves.rest();
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
     const program = (vs, fs, attrs, unis) => {
       const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); attrs.forEach((n, i) => gl.bindAttribLocation(p, i, n)); gl.linkProgram(p);
@@ -280,9 +304,10 @@ const Body = (() => {
       if (index) { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW); }
       return v;
     };
-    const DOTS = 320; let B, D, Q, ready = false;
+    const DOTS = 320; let B, D, Q, E, ready = false;
     function setup() {
-      B = program(VS, FS, ['aP', 'aN', 'aM'], ['uR', 'uHeat', 'uSel', 'uGrow', 'uShell', 'uScan', 'uPulse', 'uPass']); B.v = vao([[mesh.P, 3], [mesh.N, 3], [mesh.M, 2]], mesh.I);
+      B = program(VS, FS, ['aP', 'aN', 'aM', 'aB', 'aW'], ['uR', 'uHeat', 'uSel', 'uGrow', 'uShell', 'uScan', 'uPulse', 'uPass', 'uBones']); B.v = vao([[mesh.P, 3], [mesh.N, 3], [mesh.M, 2], [skin.B, 4], [skin.K, 4]], mesh.I);
+      E = program(GVS, GFS, ['aP', 'aN'], ['uR', 'uM', 'uKind', 'uShow']); E.v = vao([[gear.P, 3], [gear.N, 3]]);
       D = program(DVS, DFS, ['aQ'], ['uM', 'uKind', 'uXp', 'uSeed']); D.v = vao([[new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), 2]]);
       Q = program(PVS, PFS, ['aS'], ['uPx']); Q.v = vao([[Float32Array.from({ length: DOTS * 4 }, () => Math.random()), 4]]);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); ready = true;
@@ -292,7 +317,7 @@ const Body = (() => {
     canvas.addEventListener('webglcontextrestored', setup);
 
     const arr = () => new Float32Array(16);
-    const st = { rot: 0.35, rotT: 0.35, vel: 0, y: 90, yT: 90, zoom: 1, zoomT: 1, heat: arr(), heatT: arr(), sel: arr(), selT: arr(), grow: arr(), growT: arr(), tier: 0, tierT: 0, xp: 0, xpT: 0, burst: -1, scan: 400, on: true, t0: performance.now() };
+    const st = { rot: 0.35, rotT: 0.35, vel: 0, y: 90, yT: 90, zoom: 1, zoomT: 1, heat: arr(), heatT: arr(), sel: arr(), selT: arr(), grow: arr(), growT: arr(), tier: 0, tierT: 0, xp: 0, xpT: 0, burst: -1, scan: 400, on: true, t0: performance.now(), move: null, since: 0, hold: null, bones: new Float32Array(REST), from: null, mix: 1, calm: 0, phase: 0, gear: [], px: 0 };
     let R = new Float32Array(9), dist = 560, half = 0.18, aspect = 1, VPm = null;
     const cam = () => { const c = Math.cos(st.rot), s = Math.sin(st.rot); return [c, s]; };
     /* rotation autour de y ; caméra en face, à dist cm */
@@ -304,7 +329,7 @@ const Body = (() => {
         f / aspect * c, 0, A * -s, s,
         0, f, 0, 0,
         f / aspect * s, 0, A * c, -c,
-        0, -st.y * f, -dist * A + B, dist])];
+        -st.px * f / aspect, -st.y * f, -dist * A + B, dist])];
     }
     function size() {
       const dpr = Math.min(devicePixelRatio || 1, 2), w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
@@ -321,24 +346,34 @@ const Body = (() => {
         if (Math.abs(st.vel) > 0.02) { st.rotT += st.vel * dt; st.vel *= Math.exp(-3.2 * dt); }
         st.rot = ease(st.rot, st.rotT + (still ? 0 : Math.sin((now - st.t0) / 2600) * 0.09), 1 - Math.exp(-7 * dt));
       }
+      const box = st.move && Moves.extent(st.move); if (box) { const base = Math.max(half, Math.max(half * aspect, 0.083) / aspect); st.yT = box.y; st.zoomT = Math.min(1.7, base * 560 * 0.95 / Math.max(box.h, box.w / aspect)); }
+      st.px = ease(st.px, box ? box.x : 0, 1 - Math.exp(-6 * dt));
       const k = 1 - Math.exp(-6 * dt), slow = 1 - Math.exp(-2.2 * dt); st.y = ease(st.y, st.yT, k); st.zoom = ease(st.zoom, st.zoomT, k); st.tier = ease(st.tier, st.tierT, slow); st.xp = ease(st.xp, st.xpT, slow);
       for (let i = 0; i < 16; i++) { st.heat[i] = ease(st.heat[i], st.heatT[i], 1 - Math.exp(-3 * dt)); st.sel[i] = ease(st.sel[i], st.selT[i], 1 - Math.exp(-11 * dt)); st.grow[i] = ease(st.grow[i], st.growT[i], slow); }
       if (st.scan > -30) st.scan -= dt * 150;
       if (st.burst >= 0) { st.burst += dt; if (st.burst > 1.6) st.burst = -1; }
+      /* mouvement montré : on fond la pose précédente dans la nouvelle, puis le matériel apparaît */
+      st.mix = Math.min(1, st.mix + dt * 2.6); st.calm = ease(st.calm, st.move ? 1 : 0, k);
+      let want = REST; st.gear = [];
+      if (st.move) { const c = st.hold === null ? Moves.clockOf(st.move, Math.max(0, now - st.since) / 1000, still) : { t: st.hold, k: 0, e: 1 }, r = Moves.solve(st.move.f(c.t)); want = r.M; st.phase = c.k; st.gear = st.move.g(r.J, c.t); st.heat.forEach((v, i) => { st.heat[i] = ease(v, st.heatT[i] * c.e, 1 - Math.exp(-5 * dt)); }); }
+      if (st.mix < 1 && st.from) { const q = st.mix * st.mix * (3 - 2 * st.mix); for (let i = 0; i < 256; i++) st.bones[i] = st.from[i] + (want[i] - st.from[i]) * q; } else st.bones.set(want);
       if (!ready) return;
       size(); gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       const [, VP] = matrices(), T = ((now - st.t0) / 1000) % 3600;
       const use = P => { gl.useProgram(P.p); gl.bindVertexArray(P.v); gl.uniform1f(P.u.uT, still ? 4 : T); gl.uniform1f(P.u.uTier, st.tier); gl.uniform1f(P.u.uBurst, st.burst); gl.uniform1f(P.u.uStill, still ? 1 : 0); gl.uniformMatrix4fv(P.u.uVP, false, VP); };
-      use(B); const u = B.u;
+      use(B); const u = B.u; gl.uniformMatrix4fv(u.uBones, false, st.bones);
       gl.uniformMatrix3fv(u.uR, false, R); gl.uniform1fv(u.uHeat, st.heat); gl.uniform1fv(u.uSel, st.sel); gl.uniform1fv(u.uGrow, st.grow); gl.uniform1f(u.uScan, st.scan); gl.uniform1f(u.uPulse, still ? 0.5 : 0.5 + 0.5 * Math.sin(now / 420));
       const body = (pass, shell, face) => { gl.cullFace(face); gl.uniform1f(u.uPass, pass); gl.uniform1f(u.uShell, shell); gl.drawElements(gl.TRIANGLES, mesh.I.length, gl.UNSIGNED_INT, 0); };
       gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.depthMask(true); body(0, 0, gl.FRONT);
       if (st.tier > 2.5) body(2, 1.6 + st.tier * 0.45 + (still ? 0 : Math.sin(T * 1.7) * 0.4), gl.FRONT);
       gl.clear(gl.DEPTH_BUFFER_BIT); body(1, 0, gl.BACK);
-      gl.depthMask(false); gl.disable(gl.CULL_FACE);
+      gl.disable(gl.CULL_FACE);
+      if (st.gear.length) { use(E); gl.uniformMatrix3fv(E.u.uR, false, R); gl.uniform1f(E.u.uShow, Math.max(0, st.mix * 2 - 1)); st.gear.forEach(g => { gl.uniform1f(E.u.uKind, g.k); gl.uniformMatrix4fv(E.u.uM, false, gearMat(g)); gl.drawArrays(gl.TRIANGLES, ...gear.part[g.t]); }); }
+      gl.depthMask(false);
       use(D); const ring = (kind, seed, m) => { gl.uniform1f(D.u.uKind, kind); gl.uniform1f(D.u.uSeed, seed); gl.uniformMatrix4fv(D.u.uM, false, m); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); };
-      gl.uniform1f(D.u.uXp, st.xp); ring(0, 0, disc(46, 0.4, 0, 0));
-      const w = still ? 0 : T, up = x => Math.max(0, Math.min(1, st.tier - x));
+      gl.uniform1f(D.u.uXp, st.xp); ring(0, 0, disc(46 + 40 * st.calm, 0.4, 0, 0));
+      /* les anneaux s'effacent pendant une démonstration */
+      const w = still ? 0 : T, up = x => Math.max(0, Math.min(1, st.tier - x)) * (1 - st.calm);
       if (st.tier > 2.6) ring(1, 0.2, disc(47 * up(2.6) + 0.1, 112, 0.20 + Math.sin(w * 0.5) * 0.05, 0.12));
       if (st.tier > 3.6) ring(1, 0.6, disc(43 * up(3.6) + 0.1, 128, -0.24, 0.30 + Math.sin(w * 0.4) * 0.06));
       if (st.tier > 4.6) ring(1, 0.9, disc(52 * up(4.6) + 0.1, 96, 0.30, -0.22));
@@ -403,6 +438,9 @@ const Body = (() => {
         if (now) { st.tier = tier; st.xp = xp; st.grow.set(st.growT); }
       },
       burst() { if (!still) st.burst = 0; },
+      /* fait exécuter un exercice au personnage ; null : retour debout */
+      perform(id) { const m = id ? Moves.MOVES[id] || null : null; if (m === st.move) return; st.from = new Float32Array(st.bones); st.mix = 0; st.move = m; st.since = performance.now() + 250; st.hold = null; if (m) turn(m.v[0]); },
+      phase: () => st.move ? st.phase : null,
       heat(map) { MUSCLES.forEach((m, i) => { st.heatT[i] = map[m] || 0; }); },
       select(set) { MUSCLES.forEach((m, i) => { st.selT[i] = set.has(m) ? 1 : 0; }); },
       look(m) { const v = VIEW[m]; if (v) { turn(v[0]); st.yT = v[1]; st.zoomT = v[2]; } },
