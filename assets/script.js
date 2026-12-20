@@ -1,4 +1,4 @@
-/* Shared by every page of the site (tools catalogue, profile pages, sport page). */
+/* Shared by the pages of the site (tools catalogue, profile pages). The sport app is standalone. */
 
 const root = document.documentElement;
 

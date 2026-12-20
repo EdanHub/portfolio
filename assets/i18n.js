@@ -465,40 +465,7 @@
     "Biotechnologie (CRO préclinique)": "Biotechnology (preclinical CRO)",
     "Biologie médicale": "Medical biology",
     "Plasturgie": "Plastics",
-    "Pompes industrielles (haute pression)": "Industrial pumps (high pressure)",
-
-    /* ── sport ──────────────────────────────────────────── */
-    "Sport · Projets": "Sport · Projects",
-    "Projets personnels autour du sport : modélisation, statistiques et simulations.": "Personal projects around sport: modelling, statistics and simulations.",
-    "Accueil, sport": "Home, sport",
-    "Projets": "Projects",
-    "Projet": "Project",
-    "01 projet": "01 project",
-    "Projets personnels": "Personal projects",
-    "Modélisation, statistiques et simulations appliquées au sport.": "Modelling, statistics and simulations applied to sport.",
-    "Coupe du Monde 2026": "2026 World Cup",
-    "Projets sport": "Sport projects",
-    "Simulation Monte-Carlo - Coupe du Monde 2026": "Monte Carlo simulation - 2026 World Cup",
-    "Projet personnel": "Personal project",
-    "Analyste · Modélisateur": "Analyst · Modeller",
-    "150 000 itérations": "150,000 iterations",
-    "Simulation du bracket complet de la Coupe du Monde 2026 par modélisation probabiliste, de la phase de groupes à la finale.":
-      "Simulation of the full 2026 World Cup bracket with a probabilistic model, from the group stage to the final.",
-    "Modéliser la complexité d'un tournoi à 48 équipes avec phase de groupes et phases éliminatoires, en intégrant la force relative des équipes et la variance des résultats.":
-      "Model the complexity of a 48-team tournament with a group stage and knockout rounds, taking into account the relative strength of the teams and the variance of results.",
-    "Modèle de scoring basé sur loi de Poisson avec pondération Elo. Force offensive et défensive calculée par équipe. 150 000 itérations Monte-Carlo couvrant le bracket complet (groupes + élimination directe). Distribution des probabilités de victoire par équipe calculée sur l'ensemble du bracket.":
-      "Poisson-based scoring model with Elo weighting. Attacking and defensive strength calculated for each team. 150,000 Monte Carlo iterations covering the full bracket (groups + knockout). Win probability distribution for each team calculated over the whole bracket.",
-    "Modèle de simulation complet (phase de groupes + élimination directe). Distribution de probabilité de victoire finale par équipe. Résultats agrégés sur 150 000 itérations.":
-      "Complete simulation model (group stage + knockout). Probability distribution of winning the final for each team. Results aggregated over 150,000 iterations.",
-    "Modèle fonctionnel : 150k itérations, bracket 48 équipes complet. Approche transposable à des problèmes d'ingénierie : fiabilité, risque, qualité.":
-      "Working model: 150k iterations, full 48-team bracket. The approach carries over to engineering problems: reliability, risk, quality.",
-    "DISTRIBUTION · P(victoire finale) · 150 000 itérations · loi de Poisson · pondération Elo":
-      "DISTRIBUTION · P(winning the final) · 150,000 iterations · Poisson law · Elo weighting",
-    "P(victoire) par équipe · 48 équipes simulées": "P(win) per team · 48 teams simulated",
-    "Rang ELO →": "ELO rank →",
-    "n = 150 000": "n = 150,000",
-    "Fig. 01 - Distribution de probabilité de victoire (schéma illustratif - Poisson · Elo · 150 000 itérations)":
-      "Fig. 01 - Win probability distribution (illustrative diagram - Poisson · Elo · 150,000 iterations)"
+    "Pompes industrielles (haute pression)": "Industrial pumps (high pressure)"
   };
 
   var has = Object.prototype.hasOwnProperty;
