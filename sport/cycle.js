@@ -4,7 +4,7 @@
 
 /* ---------- Matériel : un jeu par lieu, on passe de l'un à l'autre en un appui ---------- */
 const PLACES = { home: ['Maison', 'Home'], gym: ['Salle', 'Gym'], away: ['Ailleurs', 'Elsewhere'] };
-const GYM = ['db', 'bar', 'bench', 'kb', 'pullup', 'cable', 'machine'];
+const GYM = ['db', 'bar', 'bench', 'kb', 'pullup', 'cable', 'machine', 'box', 'ball'];
 const eqOf = p => p === S.prof.place ? S.prof.eq : S.prof.places[p] || (p === 'gym' ? GYM : []);
 /* change le matériel, puis adapte le programme et la séance en cours ; renvoie le nombre d'exercices remplacés */
 function setEq(eq, place = S.prof.place) {
@@ -15,12 +15,12 @@ function setEq(eq, place = S.prof.place) {
    Sans le matériel requis : même muscle, autre exercice. Avec du matériel en plus : une version chargée remplace le poids du corps. */
 function stand(base, taken, more, ms = []) {
   const e = EXO[base], ok = usable(e), l = swaps(base, taken).filter(x => !hurts(x.id) && !(heavy() && HARD_ON_JOINTS.has(x.id)));
-  if (ok && (isLoaded(e) || !more.length)) return base;
+  if (ok && (isLoaded(e) || !more.length || e.k)) return base;
   const near = l.filter(x => x.p[0] === e.p[0]).sort((a, b) => (b.comp === e.comp) - (a.comp === e.comp) || isLoaded(b) - isLoaded(a));
   if (ok) { const x = near.find(y => isLoaded(y) && y.eq.some(q => more.includes(q))); return x ? x.id : base; }
   if (near.length || l.length) return (near[0] || l[0]).id;
   /* plus rien pour ce muscle : un autre exercice pour la même séance */
-  const any = EXOS.find(x => usable(x) && !taken.includes(x.id) && !hurts(x.id) && x.p.some(m => ms.includes(m))); return any ? any.id : base;
+  const any = LIFTS.find(x => usable(x) && !taken.includes(x.id) && !hurts(x.id) && x.p.some(m => ms.includes(m))); return any ? any.id : base;
 }
 function refit() {
   let n = 0; const more = p => S.prof.eq.filter(q => !p.eq.includes(q));
@@ -47,8 +47,8 @@ const blocksOf = () => BLOCKS[S.prof.goal].slice(0, S.prof.lvl === 1 ? 2 : 3);
 const blockAt = (k = S.plan ? S.plan.block : 0) => { const l = blocksOf(); return l[(k || 0) % l.length]; };
 const blockLen = () => [8, 6, 5][S.prof.lvl - 1];
 /* semaines réellement entraînées depuis le début du bloc : une coupure ne compte pas */
-const blockWeeks = () => S.plan ? new Set(S.sessions.filter(s => s.date >= S.plan.at).map(s => monday(s.date))).size : 0;
-const planSig = () => [S.prof.days.length, S.prof.min, S.prof.lvl].join('/');
+const blockWeeks = () => S.plan ? new Set(worked().filter(s => s.date >= S.plan.at).map(s => monday(s.date))).size : 0;
+const planSig = () => [S.prof.days.length, S.prof.min, S.prof.lvl, ...(S.prof.sport ? [S.prof.sport] : [])].join('/');
 
 /* ---------- Feuille de route : ce qui a été fait, où l'on en est et ce qui est prévu, semaine par semaine ---------- */
 /* garde la trace du bloc qui se termine */
@@ -89,7 +89,7 @@ function roadmap() {
 
 /* ---------- Stagnation : trois passages de suite sans dépasser les précédents ---------- */
 function stalled(id) {
-  const e = EXO[id], h = historyOf(id).filter(x => x.at > +clock() - 75 * DAY); if (h.length < 5) return 0;
+  if (EXO[id].k) return 0; const e = EXO[id], h = historyOf(id).filter(x => x.at > +clock() - 75 * DAY); if (h.length < 5) return 0;
   const v = h.map(x => topEst(e, x.sets)), wk = (h[h.length - 1].at - h[h.length - 4].at) / DAY / 7, best = Math.max(...v.slice(0, -3)), now = Math.max(...v.slice(-3));
   return wk >= 1.9 && now <= best * (1 + PACE[S.prof.lvl - 1] * wk * 0.35) ? Math.max(2, Math.round(wk)) : 0;
 }
@@ -130,7 +130,7 @@ function evolutions() {
     if (r.state === 'go' && weeks >= 3 && !(p.setAt > addDays(today, -13))) {
       const vol = {}; p.days.forEach(d => Object.entries(loadOf(d.items.map(i => ({ id: i.ex, sets: Array(i.sets) })))).forEach(([m, n]) => { vol[m] = (vol[m] || 0) + n; }));
       const m = p.muscles.filter(k => MUSCLE[k] && (vol[k] || 0) < targetOf(k) * 0.75 && !Object.keys(S.pain).some(z => ZONES[z].m.includes(k))).sort((a, b) => (targetOf(b) - (vol[b] || 0)) - (targetOf(a) - (vol[a] || 0)));
-      for (const k of m) { const spot = p.days.map(d => ({ d, i: d.items.find(i => i.sets < 5 && EXO[i.ex].p.includes(k)), t: estimate(d.items) })).filter(x => x.i && x.t + x.i.rest / 60 + 1 <= S.prof.min + 8).sort((a, b) => a.t - b.t)[0]; if (!spot) continue;
+      for (const k of m) { const spot = p.days.map(d => ({ d, i: d.items.find(i => i.sets < 5 && !EXO[i.ex].k && EXO[i.ex].p.includes(k)), t: estimate(d.items) })).filter(x => x.i && x.t + x.i.rest / 60 + 1 <= S.prof.min + 8).sort((a, b) => a.t - b.t)[0]; if (!spot) continue;
         add('set:' + k, true, [`Une série de plus : ${spot.i && EXO[spot.i.ex].n[0].toLowerCase()}`, `One more set: ${EXO[spot.i.ex].n[1].toLowerCase()}`], [`${MUSCLE[k].n[0]} : ${Math.round(vol[k] || 0)} séries prévues par semaine pour ${targetOf(k)} utiles, et tu récupères bien.`, `${MUSCLE[k].n[1]}: ${Math.round(vol[k] || 0)} sets planned a week for ${targetOf(k)} useful ones, and you recover well.`], () => { spot.d.items = spot.d.items.map(i => i === spot.i ? Object.assign({}, i, { sets: i.sets + 1 }) : i); p.setAt = today; }); break; }
     }
   }

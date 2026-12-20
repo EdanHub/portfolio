@@ -17,14 +17,15 @@ const HARD_ON_JOINTS = new Set(['jumprope', 'lunge', 'bulgarian', 'sidelunge', '
 const sized = () => S.prof.kg >= 30 && S.prof.cm >= 120;
 /* poids de référence : au-delà d'un certain poids pour la taille, la force ne suit plus au même rythme */
 function refKg() { const { kg: k, cm } = S.prof, top = 25 * (cm / 100) ** 2; return k > top ? top + 0.4 * (k - top) : k; }
-const heavy = () => sized() && S.prof.kg > 30 * (S.prof.cm / 100) ** 2;
+/* lourd mais sec, c'est du muscle : pas de restriction si la personne a choisi une silhouette sèche */
+const heavy = () => sized() && S.prof.kg > 30 * (S.prof.cm / 100) ** 2 && !(S.prof.fat !== null && S.prof.fat < 2);
 const light = () => sized() && S.prof.kg < 18.5 * (S.prof.cm / 100) ** 2;
 const sexFactor = e => { const legs = e.p.some(m => MUSCLE[m].side === 'legs'); return S.prof.sex === 'm' ? 1 : S.prof.sex === 'f' ? (legs ? 0.75 : 0.58) : legs ? 0.87 : 0.79; };
 /* charge maximale attendue d'une personne entraînée du même gabarit */
 const standard = e => RATIO[e.id] && sized() ? RATIO[e.id] * 75 * Math.pow(refKg() / 75, 0.67) * sexFactor(e) : 0;
 const stepFor = (e, w = 20) => e.eq.some(q => q === 'bar' || q === 'cable' || q === 'machine') ? 2.5 : e.eq.includes('kb') ? 4 : w < 10 ? 1 : 2;
 function startLoad(e, reps) {
-  const m = standard(e); if (!m) return 0; const w = m * [0.42, 0.65, 0.85][S.prof.lvl - 1] / (1 + (reps + 3) / 30), s = stepFor(e, w);
+  const m = standard(e); if (!m) return 0; const base = [0.42, 0.65, 0.85][S.prof.lvl - 1], r = testScore(lastTest())[MUSCLE[e.p[0]].side], w = m * (r === undefined ? base : (base + Math.max(0.3, Math.min(1, r))) / 2) / (1 + (reps + 3) / 30), s = stepFor(e, w);
   return Math.max(e.eq.includes('bar') ? (w < 20 ? 10 : 20) : s, Math.floor(w / s) * s);
 }
 /* conseils de réglage d'après la taille */
@@ -64,7 +65,7 @@ function muscleState() {
   const key = [S.sessions.length, iso(), S.sessions.reduce((a, s) => a + s.at % 9973, 0), S.prof.kg, S.prof.sex, S.prof.cm].join(); if (memo.key === key) return memo.v;
   const g = {}, seen = {}, was = {}, now = +clock(), fade = (m, to) => { const idle = (to - seen[m]) / DAY - 10; return idle > 0 ? Math.exp(-0.693 * idle / 70) : 1; };
   inOrder().forEach(s => {
-    const n = {}; s.ex.forEach(x => { const e = EXO[x.id], q = x.sets.reduce((a, k) => a + quality(k), 0); e.p.forEach(m => { n[m] = (n[m] || 0) + q; }); e.s.forEach(m => { n[m] = (n[m] || 0) + q * 0.4; }); });
+    const n = {}; s.ex.forEach(x => { if (isFlex(x.id)) return; const e = EXO[x.id], q = x.sets.reduce((a, k) => a + quality(k), 0); e.p.forEach(m => { n[m] = (n[m] || 0) + q; }); e.s.forEach(m => { n[m] = (n[m] || 0) + q * 0.4; }); });
     Object.entries(n).forEach(([m, q]) => { if (seen[m]) g[m] *= fade(m, s.at); g[m] = (g[m] || 0) + 0.024 * (1 - Math.exp(-q / 5)) * (1 - (g[m] || 0)); seen[m] = s.at; if (s.at < now - 21 * DAY) was[m] = g[m]; });
   });
   const str = {}; Object.entries(strengths()).forEach(([id, r]) => EXO[id].p.forEach(m => { str[m] = Math.max(str[m] || 0, r); }));
@@ -89,9 +90,12 @@ function strengthTier() {
 
 /* ---------- Prochaine série : double progression, réglée par la réserve et le repos ---------- */
 const harder = e => swaps(e.id).find(x => x.p[0] === e.p[0] && x.comp === e.comp && !hurts(x.id) && !(heavy() && HARD_ON_JOINTS.has(x.id)) && (isLoaded(x) || (BODY[x.id] && BODY[e.id] && x.u === 'r' && BODY[x.id][1] < BODY[e.id][1] * 0.85)));
-const historyOf = id => inOrder().map(s => ({ at: s.at, sets: (s.ex.find(x => x.id === id) || { sets: [] }).sets })).filter(x => x.sets.length);
+const historyOf = id => regular().map(s => ({ at: s.at, sets: (s.ex.find(x => x.id === id) || { sets: [] }).sets })).filter(x => x.sets.length);
 function suggest(item) {
   const e = EXO[item.ex], h = historyOf(item.ex), loaded = isLoaded(e), eased = item.easy ? 0.9 : 1, unit = e.u === 's' ? 5 : 1;
+  if (e.k === 'flex') return { w: 0, r: item.lo, k: 'flex', why: e.dyn ? t('Lentement, sans forcer, un peu plus loin à chaque passage.', 'Slowly, no forcing, a little further each time.') : t('Tu dois sentir une tension, jamais une douleur. Souffle longuement.', 'You should feel tension, never pain. Breathe out slowly.') };
+  if (e.k === 'plyo') { const low = h.length ? Math.min(...h[h.length - 1].sets.map(s => s.r)) : 0; return { w: 0, r: item.easy || !low ? item.lo : Math.max(item.lo, Math.min(item.hi, low + unit)), k: h.length ? 'rep' : 'new', why: e.imp ? t('Chaque saut à fond. Arrête la série dès que tu montes moins haut ou que tu atterris lourdement.', 'Every jump all out. End the set as soon as you jump lower or land heavily.') : t('Chaque rep à fond. Arrête la série dès que tu vas moins vite.', 'Every rep all out. End the set as soon as you slow down.') }; }
+  if (!h.length && fromTest(e)) return { w: 0, r: fromTest(e), k: 'new', why: t('Réglé sur ton test, bien en dessous de ton maximum, pour apprendre le geste.', 'Set from your test, well below your maximum, to learn the move.') };
   if (!h.length || (loaded && startLoad(e, item.lo) && !h.some(x => x.sets.some(s => s.w)))) { const w = loaded ? startLoad(e, item.lo) : 0; return { w, r: item.lo, k: 'new', why: w ? t('Estimé pour ton gabarit. Si c’est trop lourd ou trop léger, ajuste dès la première série.', 'Estimated for your build. If it is too heavy or too light, adjust from the first set.') : loaded ? t('Première fois : prends une charge avec laquelle tu pourrais faire 3 reps de plus.', 'First time: pick a load that would leave you 3 reps in reserve.') : t('Première fois : arrête-toi quand tu sens qu’il te reste 3 reps.', 'First time: stop when you feel 3 reps are left.') }; }
   const last = h[h.length - 1], prev = h[h.length - 2], weeks = (+clock() - last.at) / DAY / 7, w = Math.max(...last.sets.map(s => s.w)), top = last.sets.filter(s => s.w === w), low = Math.min(...top.map(s => s.r)), left = top.reduce((a, s) => a + spare(s), 0) / top.length, step = stepFor(e, w);
   /* on n'ajoute une rep que s'il restait assez de marge : la charge suit la force, jamais l'inverse */
@@ -114,7 +118,7 @@ function suggest(item) {
 }
 /* série suivante dans la même séance, d'après celle qui vient d'être faite */
 function nextSet(item, p) {
-  const e = EXO[item.ex], step = stepFor(e, p.w);
+  const e = EXO[item.ex], step = stepFor(e, p.w); if (e.k) return { w: 0, r: p.r, why: suggest(item).why };
   if (isLoaded(e) && p.w && p.f === 0 && p.r < item.lo) return { w: Math.max(step, Math.min(p.w - step, round(p.w * 0.93, step))), r: item.lo, why: t('À bout avant la cible : on allège pour garder une bonne technique.', 'Out of reps before the target: we go lighter to keep good form.') };
   if (isLoaded(e) && p.w && p.f === 4 && !item.easy) return { w: p.w + step, r: p.r, why: t('Encore 4 reps possibles : on monte un peu.', '4 reps still in the tank: we go up a little.') };
   return { w: p.w, r: p.r, why: p.f === 0 ? t('Tu étais à bout : vise une rep de moins si la technique lâche.', 'You were at your limit: aim for one rep less if form slips.') : t('Même charge, même nombre de reps.', 'Same load, same number of reps.') };
@@ -142,7 +146,7 @@ function goalState(g) {
 }
 /* jusqu'à 3 objectifs : les exercices les plus suivis, un par partie du corps */
 function refreshGoals() {
-  S.goals = S.goals.filter(g => EXO[g.id]); const n = {}; S.sessions.slice(-12).forEach(s => s.ex.forEach(x => { n[x.id] = (n[x.id] || 0) + 1; }));
+  S.goals = S.goals.filter(g => EXO[g.id]); const n = {}; regular().slice(-12).forEach(s => s.ex.forEach(x => { if (!EXO[x.id].k) n[x.id] = (n[x.id] || 0) + 1; }));
   const used = new Set(S.goals.map(g => MUSCLE[EXO[g.id].p[0]].side)), ids = Object.keys(n).filter(id => n[id] >= 2 && !S.goals.some(g => g.id === id) && !S.noGoal[id]).sort((a, b) => (EXO[b].comp - EXO[a].comp) || n[b] - n[a]);
   for (const id of ids) { if (S.goals.length >= 3) break; const side = MUSCLE[EXO[id].p[0]].side; if (used.has(side)) continue; const g = makeGoal(id); if (g) { S.goals.push(g); used.add(side); } }
 }
@@ -152,26 +156,28 @@ function settleGoals() {
 }
 /* ce qui change aujourd'hui par rapport à la dernière fois */
 function todayAim(items) {
-  const l = items.map(i => ({ i, s: suggest(i) })), hit = l.find(x => x.s.k === 'up') || l.find(x => x.s.k === 'rep' && EXO[x.i.ex].comp) || l.find(x => x.s.k === 'rep') || l[0]; if (!hit) return '';
+  const l = items.filter(i => !EXO[i.ex].k).map(i => ({ i, s: suggest(i) })), hit = l.find(x => x.s.k === 'up') || l.find(x => x.s.k === 'rep' && EXO[x.i.ex].comp) || l.find(x => x.s.k === 'rep') || l[0]; if (!hit) return '';
   return `${tr(EXO[hit.i.ex].n)}, ${setText(hit.i.ex, hit.s)}`;
 }
 
 /* ---------- Récupération et surmenage ---------- */
-const loadUnits = s => s.ex.reduce((n, x) => n + x.sets.reduce((a, k) => a + [1.25, 1.1, 1, 0.8, 0.6][Math.min(4, spare(k))] * (EXO[x.id].comp ? 1.2 : 0.8), 0), 0);
+const loadUnits = s => s.ex.reduce((n, x) => isFlex(x.id) ? n : n + x.sets.reduce((a, k) => a + [1.25, 1.1, 1, 0.8, 0.6][Math.min(4, spare(k))] * (EXO[x.id].comp ? 1.2 : 0.8), 0), 0);
 const FEEL = { good: ['En forme', 'Feeling good'], tired: ['Fatigué', 'Tired'], empty: ['Vidé', 'Drained'] };
 const ZONES = {
-  shoulder: { n: ['Épaule', 'Shoulder'], m: ['shoulders', 'chest'], x: ['dbextension', 'skull', 'chairdip', 'pullup', 'negpullup', 'chinup', 'deadhang', 'hangraise', 'pulldown', 'barsquat', 'ytraise', 'woodchop', 'sideplank', 'diamond', 'facepull', 'bandpull', 'birddog', 'plank', 'swing'] },
-  elbow: { n: ['Coude', 'Elbow'], m: ['triceps', 'biceps', 'forearms'], x: ['pullup', 'negpullup', 'chinup', 'pushup', 'declinepush', 'pike', 'dbrow', 'kbrow', 'barrow', 'tablerow'] },
-  wrist: { n: ['Poignet', 'Wrist'], m: ['forearms'], x: ['pushup', 'incpushup', 'declinepush', 'diamond', 'pike', 'taps', 'chairdip', 'barcurl', 'barbench', 'barpress', 'birddog', 'kbpress', 'skull'] },
-  back: { n: ['Bas du dos', 'Lower back'], m: ['lowerback'], x: ['barrow', 'barsquat', 'dbrdl', 'barrdl', 'kbrdl', 'singlehinge', 'swing', 'reardelt', 'barpress', 'hipthrust', 'legpress', 'legraise', 'twist', 'woodchop', 'goblet', 'kbgoblet', 'dbrow', 'kbrow', 'barcalf', 'farmer', 'kbfarmer'] },
-  hip: { n: ['Hanche', 'Hip'], m: ['adductors', 'glutes'], x: ['squat', 'goblet', 'kbgoblet', 'barsquat', 'legpress', 'legraise', 'hangraise', 'bicycle', 'singlehinge', 'lunge', 'dblunge', 'bulgarian', 'sidelunge'] },
-  knee: { n: ['Genou', 'Knee'], m: ['quads', 'adductors'], x: ['jumprope', 'slidecurl', 'legcurl', 'cablecrunch', 'birddog'] },
-  ankle: { n: ['Cheville', 'Ankle'], m: ['calves'], x: ['squat', 'goblet', 'kbgoblet', 'barsquat', 'lunge', 'dblunge', 'bulgarian', 'sidelunge', 'sumo', 'dbsumo', 'farmer', 'kbfarmer', 'singlehinge', 'swing'] }
+  shoulder: { n: ['Épaule', 'Shoulder'], m: ['shoulders', 'chest'], x: ['dbextension', 'skull', 'chairdip', 'pullup', 'negpullup', 'chinup', 'deadhang', 'hangraise', 'pulldown', 'barsquat', 'ytraise', 'woodchop', 'sideplank', 'diamond', 'facepull', 'bandpull', 'birddog', 'plank', 'swing', 'burpee', 'mountain', 'medslam', 'medtwist', 'tristretch', 'inchworm', 'childpose', 'cobra', 'greatest', 'sidebend'] },
+  elbow: { n: ['Coude', 'Elbow'], m: ['triceps', 'biceps', 'forearms'], x: ['pullup', 'negpullup', 'chinup', 'pushup', 'declinepush', 'pike', 'dbrow', 'kbrow', 'barrow', 'tablerow', 'burpee', 'medslam'] },
+  wrist: { n: ['Poignet', 'Wrist'], m: ['forearms'], x: ['pushup', 'incpushup', 'declinepush', 'diamond', 'pike', 'taps', 'chairdip', 'barcurl', 'barbench', 'barpress', 'birddog', 'kbpress', 'skull', 'plyopush', 'incplyopush', 'burpee', 'mountain', 'medchest', 'catcow', 'cobra', 'inchworm', 'greatest'] },
+  back: { n: ['Bas du dos', 'Lower back'], m: ['lowerback'], x: ['barrow', 'barsquat', 'dbrdl', 'barrdl', 'kbrdl', 'singlehinge', 'swing', 'reardelt', 'barpress', 'hipthrust', 'legpress', 'legraise', 'twist', 'woodchop', 'goblet', 'kbgoblet', 'dbrow', 'kbrow', 'barcalf', 'farmer', 'kbfarmer', 'medslam', 'medtwist', 'hamstretch', 'cobra', 'inchworm', 'greatest'] },
+  hip: { n: ['Hanche', 'Hip'], m: ['adductors', 'glutes'], x: ['squat', 'goblet', 'kbgoblet', 'barsquat', 'legpress', 'legraise', 'hangraise', 'bicycle', 'singlehinge', 'lunge', 'dblunge', 'bulgarian', 'sidelunge', 'mountain', 'highknees', 'legswing', 'hipflex', 'greatest'] },
+  knee: { n: ['Genou', 'Knee'], m: ['quads', 'adductors'], x: ['jumprope', 'slidecurl', 'legcurl', 'cablecrunch', 'birddog', 'childpose', 'catcow', 'figure4', 'mountain'] },
+  ankle: { n: ['Cheville', 'Ankle'], m: ['calves'], x: ['squat', 'goblet', 'kbgoblet', 'barsquat', 'lunge', 'dblunge', 'bulgarian', 'sidelunge', 'sumo', 'dbsumo', 'farmer', 'kbfarmer', 'singlehinge', 'swing', 'greatest'] }
 };
-const hurts = id => Object.keys(S.pain).some(z => ZONES[z].x.includes(id) || EXO[id].p.some(m => ZONES[z].m.includes(m)));
+/* un choc à la réception remonte dans toute la jambe et le bas du dos */
+const SHOCK = ['ankle', 'knee', 'hip', 'back'], lands = id => EXO[id].imp > 0 && id !== 'plyopush';
+const hurts = id => Object.keys(S.pain).some(z => ZONES[z].x.includes(id) || (SHOCK.includes(z) && lands(id)) || EXO[id].p.some(m => ZONES[z].m.includes(m)));
 const eased = () => S.light && S.light >= iso();
 function recovery() {
-  const l = inOrder(), now = +clock(), sum = (a, b) => l.reduce((n, s) => { const d = (now - s.at) / DAY; return d >= a && d < b ? n + loadUnits(s) : n; }, 0), why = []; let risk = 0;
+  const l = inOrder().filter(lifted), now = +clock(), sum = (a, b) => l.reduce((n, s) => { const d = (now - s.at) / DAY; return d >= a && d < b ? n + loadUnits(s) : n; }, 0), why = []; let risk = 0;
   const add = (p, txt, fix) => { risk += p; why.push({ p, txt, fix }); }, age = l.length ? (now - l[0].at) / DAY : 0, week = sum(0, 7), base = age >= 21 ? sum(7, 35) / Math.min(4, (age - 7) / 7) : 0, ratio = base > 8 ? week / base : null;
   if (ratio > 1.3) add(ratio > 1.8 ? 45 : ratio > 1.5 ? 32 : 15, t(`Charge des 7 derniers jours : ${ratio.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} fois ton habitude.`, `Load over the last 7 days: ${ratio.toFixed(1)} times your usual.`), t('Reviens vers ton volume habituel, puis monte de 10 % par semaine au plus.', 'Go back to your usual volume, then add 10% a week at most.'));
   const recent = l.filter(s => now - s.at < 7 * DAY), sets = recent.flatMap(s => s.ex.flatMap(x => x.sets)), told = sets.filter(s => s.f !== undefined), zero = told.filter(s => s.f === 0).length;
@@ -179,9 +185,9 @@ function recovery() {
   const vol = {}; recent.forEach(s => Object.entries(loadOf(s.ex)).forEach(([m, n]) => { vol[m] = (vol[m] || 0) + n; })); const over = ALL.filter(m => vol[m] > Math.max(18, targetOf(m) * 2 + 4)).sort((a, b) => vol[b] - vol[a]), most = over.slice(0, 3).map(m => `${tr(MUSCLE[m].n).toLowerCase()} (${Math.round(vol[m])})`).join(', ') + (over.length > 3 ? t(` et ${over.length - 3} autres`, ` and ${over.length - 3} more`) : '');
   if (over.length) add(Math.min(24, 12 * over.length), t(`Beaucoup de séries cette semaine : ${most}.`, `A lot of sets this week: ${most}.`), t('Laisse ces muscles au repos 2 à 3 jours.', 'Rest these muscles for 2 to 3 days.'));
   /* baisse de performance : deux séances de suite sous le niveau des précédentes */
-  const drops = [...new Set(recent.flatMap(s => s.ex.map(x => x.id)))].filter(id => { const h = historyOf(id).map(x => topEst(EXO[id], x.sets)); if (h.length < 5) return false; const b = Math.max(...h.slice(-5, -2)); return h.slice(-2).every(v => v < b * 0.94); });
+  const drops = [...new Set(recent.flatMap(s => s.ex.map(x => x.id)))].filter(id => { if (EXO[id].k) return false; const h = historyOf(id).map(x => topEst(EXO[id], x.sets)); if (h.length < 5) return false; const b = Math.max(...h.slice(-5, -2)); return h.slice(-2).every(v => v < b * 0.94); });
   if (drops.length >= 2) add(24, t(`Performances en baisse deux séances de suite : ${drops.slice(0, 2).map(id => tr(EXO[id].n).toLowerCase()).join(', ')}.`, `Performance down two sessions in a row: ${drops.slice(0, 2).map(id => tr(EXO[id].n).toLowerCase()).join(', ')}.`), t('C’est souvent un manque de récupération : sommeil et semaine légère d’abord.', 'Often a lack of recovery: sleep and a light week first.'));
-  let run = 0; for (let d = addDays(iso(), S.sessions.some(s => s.date === iso()) ? 0 : -1); S.sessions.some(s => s.date === d); d = addDays(d, -1)) run++;
+  let run = 0; for (let d = addDays(iso(), l.some(s => s.date === iso()) ? 0 : -1); l.some(s => s.date === d); d = addDays(d, -1)) run++;
   if (run >= 4) add(run >= 6 ? 34 : 18, t(`${run} jours d’entraînement d’affilée.`, `${run} training days in a row.`), t('Prends au moins un jour complet de repos.', 'Take at least one full rest day.'));
   /* semaines pleines depuis la dernière semaine légère */
   let hard = 0; if (base > 8) for (let k = 0; k < 12 && age > 7 * (k + 1); k++) { if (sum(7 * k, 7 * k + 7) < base * 0.6) break; hard++; }
@@ -199,6 +205,6 @@ const canRest = () => Object.keys(S.rests).filter(d => d > addDays(iso(), -7)).l
 /* adapte une séance à l'état du jour : exercices douloureux remplacés, séries réduites */
 function adapt(items, easy) {
   const out = [], gone = [];
-  items.forEach(i => { let it = Object.assign({}, i); if (hurts(i.ex) || !usable(EXO[i.ex])) { const alt = swaps(i.ex, items.map(x => x.ex).concat(out.map(x => x.ex))).find(x => !hurts(x.id)); if (!alt) { gone.push(i.ex); return; } gone.push(i.ex); it = prescribe(alt, i.sets); } if (easy) { it.sets = Math.max(2, Math.round(it.sets * 0.6)); it.easy = 1; } out.push(it); });
+  items.forEach(i => { let it = Object.assign({}, i); if (hurts(i.ex) || !usable(EXO[i.ex])) { const alt = swaps(i.ex, items.map(x => x.ex).concat(out.map(x => x.ex))).find(x => !hurts(x.id)); if (!alt) { gone.push(i.ex); return; } gone.push(i.ex); it = prescribe(alt, i.sets); } if (easy && !isFlex(it.ex)) { it.sets = Math.max(Math.min(2, it.sets), Math.round(it.sets * 0.6)); it.easy = 1; } out.push(it); });
   return { items: out, gone };
 }

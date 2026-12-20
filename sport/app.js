@@ -17,7 +17,7 @@ const btn = (act, label, cls = 'alt', extra = '') => `<button type="button" clas
 const opt = (act, v, label, on, sub = '') => `<button type="button" class="opt" data-act="${act}" data-v="${esc(v)}" aria-pressed="${!!on}">${label}${sub ? `<small>${sub}</small>` : ''}</button>`;
 const bar = v => `<span class="bar"><i style="--v:${Math.max(0, Math.min(1, v || 0)).toFixed(3)}"></i></span>`;
 /* séries × reps du jour, et kilos dessous : toujours le même objectif partout dans l'appli */
-const dose = i => { const s = suggest(i), e = EXO[i.ex]; return `<span class="q">${i.sets} × ${s.r}${e.u === 's' ? ' s' : ''}<small>${isLoaded(e) ? s.w ? `${kg(s.w)} kg` : t('à trouver', 'to find') : ''}</small></span>`; };
+const dose = i => { const s = suggest(i), e = EXO[i.ex]; return `<span class="q">${i.sets} × ${s.r}${e.u === 's' ? ' s' : ''}<small>${isLoaded(e) ? s.w ? `${kg(s.w)} kg` : t('à trouver', 'to find') : e.side ? t(`${s.r / 2} s par côté`, `${s.r / 2} s a side`) : ''}</small></span>`; };
 /* nom d'exercice qui ouvre la démonstration ; from : d'où l'on vient, pour y revenir */
 const exoName = (id, sub, from = '') => `<button type="button" class="nm" data-act="demo" data-v="${id}" data-from="${from}"><b>${tr(EXO[id].n)}</b><span class="dim">${sub}</span></button>`;
 
@@ -79,7 +79,8 @@ function placeTags() {
 }
 function paintBody() {
   if (!body || ui.demo) return;
-  body.shape(S.prof.sex); evolve();
+  body.shape(S.prof.sex, S.prof.fat ?? 1); body.xray(S.prof.bones); evolve();
+  if (Start.testing()) { const id = Start.exo(); body.heat(id ? lit(id) : {}); body.select(new Set()); return; }
   const sc = ui.screen, wide = innerWidth >= 900;
   body.active(wide || ['body', 'run', 'end', 'hello'].includes(sc));
   body.mood(sc === 'run' && resting() ? { pant: 0.8, tired: 0.25, hips: S.active.cur % 2 ? 0 : 1 } : sc === 'end' ? { pant: 0.3 } : { tired: S.setup ? clamp01((70 - recovery().score) / 60) : 0 }); body.watch(sc === 'body' && ui.sel.size ? ui.last : null);
@@ -94,9 +95,13 @@ function paintBody() {
 /* muscles du mouvement montré : principaux bien chauds, secondaires tièdes */
 function lit(id, h = {}) { const e = EXO[id]; e.p.forEach(m => { h[m] = Math.max(h[m] || 0, 0.8); }); e.s.forEach(m => { h[m] = Math.max(h[m] || 0, 0.34); }); return h; }
 const resting = () => !!(S.active && S.active.timer && S.active.timer.k === 'rest');
-/* pendant la série, le personnage montre le mouvement ; au repos, il se relève */
+/* exercice qui suit le repos en cours */
+const upNext = () => { const a = S.active, i = curItem(); return i.log.length >= i.sets ? a.items[a.cur + 1] : i; };
+/* pendant la série, le personnage montre le mouvement ; au repos, il se relève, sauf entre deux étirements où il montre déjà le suivant */
 function aim() {
   if (!body || ui.demo) return;
+  if (ui.screen === 'test' || (ui.screen === 'hello' && Start.helloStep() === 'words')) { const id = ui.screen === 'test' ? Start.exo() : 'squat'; body.perform(id); if (!id) body.whole(0.3); return; }
+  if (ui.screen === 'run' && S.active && resting() && upNext() && isFlex(upNext().ex)) return body.perform(upNext().ex);
   if (ui.screen === 'run' && S.active && resting()) { body.perform(null); body.look(EXO[curItem().ex].p[0]); }
   else if (ui.screen === 'run' && S.active) body.perform(curItem().ex);
   else { body.perform(null); body.whole(); }
@@ -110,7 +115,7 @@ function go(screen) {
   ui.screen = screen; render(); view.scrollTop = 0; aim(); if (ui.next) setTimeout(applyUpdate, 0); }
 function render() {
   if (ui.screen !== 'end') XP.set(S.xp);
-  app.dataset.screen = ui.screen; app.dataset.step = ui.step; over.innerHTML = '';
+  app.dataset.screen = ui.screen; app.dataset.step = ui.screen === 'hello' ? Start.helloStep() : ''; over.innerHTML = '';
   $('#hud').innerHTML = hud(); $('#nav').innerHTML = [['body', t('Corps', 'Body')], ['plan', t('Programme', 'Programme')], ['stats', t('Progression', 'Progress')], ['prefs', t('Réglages', 'Settings')]].map(([k, l]) => `<button type="button" data-act="tab" data-v="${k}" ${ui.screen === k ? 'aria-current="page"' : ''}>${l}${k === 'plan' && S.setup && pending().length ? `<i class="dot" aria-label="${t('évolution proposée', 'evolution suggested')}"></i>` : ''}</button>`).join('');
   view.innerHTML = SCREENS[ui.screen](); paintBody(); badge(); Tour.place();
 }
@@ -131,7 +136,7 @@ function scanner() {
   ui.tags = [];
   if (ui.preview !== null) return `<p class="peek" role="status"><span class="dim">${t('Aperçu, niveau', 'Preview, level')} ${ui.preview * 5 + 1}</span><b>${tr(RANKS[ui.preview])}</b></p>`;
   if (ui.sel.size) return '';
-  if (!analysed()) return S.sessions.length ? `<button type="button" class="vit" data-act="stat-tab" data-v="me"><span class="dim">${t('Analyse dans', 'Analysis in')}<br>${pl(NEED - S.sessions.length, t('séance', 'session'), t('séances', 'sessions'))}</span></button>` : '';
+  if (!analysed()) return worked().length ? `<button type="button" class="vit" data-act="stat-tab" data-v="me"><span class="dim">${t('Analyse dans', 'Analysis in')}<br>${pl(NEED - worked().length, t('séance', 'session'), t('séances', 'sessions'))}</span></button>` : '';
   const weak = weakSpots().sort((a, b) => Body.VIEW[b.m][1] - Body.VIEW[a.m][1]); ui.tags = weak.map(w => w.m);
   return `<button type="button" class="vit" data-act="stat-tab" data-v="me" aria-label="${t('Mon profil', 'My profile')} : ${playerStats().map(x => `${x.n} ${x.v}`).join(', ')}">${playerStats().map(x => `<span>${x.n}<b class="num">${x.v}</b><i style="--v:${x.v / 100}"></i></span>`).join('')}</button>
     <svg class="leads" aria-hidden="true">${weak.map(() => '<path/>').join('')}</svg>${weak.map(w => `<button type="button" class="tag" data-act="weak" data-tag="${w.m}" data-v="${w.m}"><b>${tr(MUSCLE[w.m].n)}</b>${w.tag}</button>`).join('')}`;
@@ -143,13 +148,13 @@ SCREENS.body = () => {
   if (ui.last) { const m = ui.last, r = Math.round((1 - (h[m] || 0)) * 100), L = muscleState()[m]; c = `<div class="callout"><b>${tr(MUSCLE[m].n)}</b><span class="dim">${t('Niveau', 'Level')} ${L.lvl}<br>${r >= 95 ? t('Récupéré', 'Recovered') : t(`Récupéré à ${r} %`, `${r}% recovered`)}</span></div>`; }
   over.innerHTML = c + scanner() + btn('flip', body && body.isBack() ? t('Voir la face', 'See front') : t('Voir le dos', 'See back'), 'txt flip');
   const same = k => ms.length === PRESETS[k][1].length && PRESETS[k][1].every(m => ui.sel.has(m));
-  const chips = `<div class="opts">${Object.keys(PRESETS).map(k => opt('preset', k, tr(PRESETS[k][0]), same(k))).join('')}${opt('muscles', '', t('Liste des muscles', 'Muscle list'), false)}</div>`;
+  const chips = `<div class="opts">${Object.keys(PRESETS).map(k => opt('preset', k, tr(PRESETS[k][0]), same(k))).join('')}${opt('muscles', '', t('Liste des muscles', 'Muscle list'), false)}</div>`, extra = `<div class="brief"><button type="button" data-act="special"><span class="dim">${t('En plus', 'Extra')}</span><b>${t('Explosif, étirements, sport', 'Power, stretching, sport')}</b></button></div>`;
   if (ms.length) {
     const tired = ms.filter(m => (h[m] || 0) > 0.5);
     return `<div class="tray">${chips}<div class="picked"><b>${esc(tr(sessionName(ms)))}</b>${tired.length ? `<br><span class="dim small">${t('Encore chaud : ', 'Still warm: ') + names(tired)}</span>` : ''}</div><div class="row">${btn('clear', t('Effacer', 'Clear'))}<div style="flex:3">${btn('make', t('Créer la séance', 'Build the session'), 'go')}</div></div></div>`;
   }
   const d = S.plan && S.plan.days[S.plan.idx];
-  return `<div class="tray">${quests()}${S.sessions.length ? briefLine(d) : `<div class="brief duo"><button type="button" data-act="plan-sheet"><span class="dim">${t('Séance', 'Session')}</span><b>${t('Touche un muscle', 'Tap a muscle')}</b></button>${gearLine()}</div>`}${chips}${S.active ? btn('resume', t('Reprendre la séance en cours', 'Resume your session'), 'go') : d ? btn('next', `<span>${t('Lancer : ', 'Start: ') + tr(d.n)}<br><small>${d.items.length} ${t('exercices', 'exercises')}, ${estimate(d.items)} min</small></span>`, 'go') : btn('plan-sheet', t('Créer mon programme', 'Build my programme'), 'go')}</div>`;
+  return `<div class="tray">${quests()}${Start.firstStep() || extra}${S.sessions.length ? briefLine(d) : `<div class="brief duo"><button type="button" data-act="plan-sheet"><span class="dim">${t('Séance', 'Session')}</span><b>${t('Touche un muscle', 'Tap a muscle')}</b></button>${gearLine()}</div>`}${chips}${S.active ? btn('resume', t('Reprendre la séance en cours', 'Resume your session'), 'go') : d ? btn('next', `<span>${t('Lancer : ', 'Start: ') + tr(d.n)}<br><small>${d.items.length} ${t('exercices', 'exercises')}, ${estimate(d.items)} min</small></span>`, 'go') : btn('plan-sheet', t('Créer mon programme', 'Build my programme'), 'go')}</div>`;
 };
 
 /* quêtes de la semaine, toujours visibles ; le détail s'ouvre en touchant */
@@ -223,12 +228,13 @@ const gearNote = () => { const n = S.plan.days[S.plan.idx].items.filter(i => i.o
 SCREENS.stats = () => `<div class="tabs" role="tablist">${[['me', t('Profil', 'Profile')], ['goals', t('Objectifs', 'Goals')], ['form', t('Forme', 'Recovery')], ['curves', t('Courbes', 'Charts')], ['log', t('Carnet', 'Logbook')]].map(([k, n]) => `<button type="button" role="tab" aria-selected="${ui.stat === k}" data-act="stat-tab" data-v="${k}">${n}</button>`).join('')}</div>${STATS[ui.stat]()}`;
 const STATS = {};
 STATS.me = () => {
-  const l = levelOf(S.xp), b = xpFor(l + 1), r = rankAt(l), weak = weakSpots(), left = NEED - S.sessions.length, tier = strengthTier(), up = S.prof.lvl < 3 && S.sessions.length >= [24, 90][S.prof.lvl - 1] && (!tier || tier.r >= [0.5, 0.85][S.prof.lvl - 1]);
+  const l = levelOf(S.xp), b = xpFor(l + 1), r = rankAt(l), weak = weakSpots(), left = NEED - worked().length, tier = strengthTier(), up = S.prof.lvl < 3 && S.sessions.length >= [24, 90][S.prof.lvl - 1] && (!tier || tier.r >= [0.5, 0.85][S.prof.lvl - 1]);
   return `<h1>${tr(rankOf(l))}</h1><p class="dim" style="margin-top:6px">${t(`Niveau ${l}. Encore ${nb(b - S.xp)} XP avant le suivant.`, `Level ${l}. ${nb(b - S.xp)} XP to the next one.`)}</p>${xpBar('big')}
   <div class="row between"><span class="dim small">${r < 6 ? t(`Évolution au niveau ${r * 5 + 6}`, `Evolves at level ${r * 5 + 6}`) : t('Dernière évolution atteinte', 'Final evolution reached')}</span>${btn('ranks', t('Voir les évolutions', 'See the evolutions'), 'txt small" style="white-space:nowrap')}</div>
   <section><h2>${t('Tes stats', 'Your stats')}</h2>${left > 0 ? `<p class="dim">${t(`L’appli a besoin de ${pl(left, 'séance', 'séances')} de plus pour t’analyser.`, `The app needs ${pl(left, 'more session', 'more sessions')} to analyse you.`)}</p>` : `<ul class="marks">${playerStats().map(x => `<li><span>${x.n}</span>${bar(x.v / 100)}<b class="num">${x.v}</b><small>${x.d}</small></li>`).join('')}</ul>`}</section>
   ${left > 0 ? '' : `<section><h2>${t('Points faibles', 'Weak spots')}</h2>${weak.length ? `<ul class="weak">${weak.map(w => `<li><b>${tr(MUSCLE[w.m].n)}</b><p>${w.why}</p><p class="dim">${w.fix}</p></li>`).join('')}</ul>${btn('boost', t('Créer une séance ciblée', 'Build a targeted session'), 'go')}<p class="dim small" style="margin-top:10px">${t('Les prochaines séances générées leur donnent déjà la priorité.', 'The next generated sessions already give them priority.')}</p>` : `<p class="dim">${t('Aucun muscle en retard sur les 4 dernières semaines. Continue comme ça.', 'No muscle lagging over the last 4 weeks. Keep going.')}</p>`}</section>`}
   ${up ? `<section><h2>${t('Tu as changé de catégorie', 'You have outgrown your level')}</h2><p class="dim" style="margin-bottom:14px">${t(`Tes séances et tes charges correspondent maintenant au niveau ${tr(LEVELS[S.prof.lvl]).toLowerCase()} : plus d’exercices et plus de séries.`, `Your sessions and loads now match the ${tr(LEVELS[S.prof.lvl]).toLowerCase()} level: more exercises and more sets.`)}</p>${btn('lvl', t('Passer au niveau ', 'Move up to ') + tr(LEVELS[S.prof.lvl]).toLowerCase(), 'alt wide', `data-v="${S.prof.lvl + 1}"`)}</section>` : ''}
+  ${Start.card()}
   <section><h2>${t('Ton gabarit', 'Your build')}</h2>${sized() ? `${tier ? `<p style="margin-bottom:12px">${t(`Force : <b>${tr(tier.n).toLowerCase()}</b> à ${nb(S.prof.kg)} kg pour ${S.prof.cm} cm.`, `Strength: <b>${tr(tier.n).toLowerCase()}</b> at ${nb(S.prof.kg)} kg and ${S.prof.cm} cm.`)} <span class="dim">${tier.next ? t(`Palier suivant : ${tr(tier.next[1]).toLowerCase()}.`, `Next step: ${tr(tier.next[1]).toLowerCase()}.`) : ''}</span></p>` : ''}${tips()}${btn('size', t('Modifier poids et taille', 'Change weight and height'), 'txt')}` : `<p class="dim" style="margin-bottom:14px">${t('Avec ton poids et ta taille, l’appli estime tes charges de départ et situe ta force.', 'With your weight and height, the app estimates your starting loads and places your strength.')}</p>${btn('size', t('Ajouter poids et taille', 'Add weight and height'), 'alt wide')}`}</section>`;
 };
 const tips = () => `<dl class="tips">${bodyTips().map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
@@ -279,7 +285,7 @@ const METRICS = {
   sum: { n: ['Total', 'Total'], f: (v, e) => `${nb(v)} ${e.u === 's' ? 's' : 'reps'}`, ok: () => true }
 };
 STATS.curves = () => {
-  Chart.reset(); if (!S.sessions.length) return `<h1>${t('Courbes', 'Charts')}</h1><p class="dim" style="margin-top:8px">${t('Elles se tracent dès ta deuxième séance.', 'They appear from your second session.')}</p>`;
+  Chart.reset(); if (!regular().some(lifted)) return `<h1>${t('Courbes', 'Charts')}</h1><p class="dim" style="margin-top:8px">${t('Elles se tracent dès ta deuxième séance.', 'They appear from your second session.')}</p>`;
   const cs = getComputedStyle(view), w = Math.floor(view.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)), from = ui.range ? addDays(iso(), -7 * ui.range) : '0', cut = a => a.filter(p => p.d >= from);
   const span = { 5: t('en 1 mois', 'in 1 month'), 13: t('en 3 mois', 'in 3 months'), 26: t('en 6 mois', 'in 6 months'), 0: t('depuis le début', 'since the start') }[ui.range];
   /* la courbe repart de 0 % au début de la période affichée */
@@ -290,7 +296,7 @@ STATS.curves = () => {
     return `<section><h2>${title}</h2><p class="lead"><b class="num">${f(q[q.length - 1].v)}</b><span class="dim">${what}<br>${span}</span></p>${Chart.make(q, { w, fmt: f, label: title })}</section>`;
   };
   const reps = cut(weeklyReps()), full = reps.filter(x => !x.now), avg = full.length ? full.reduce((a, x) => a + x.v, 0) / full.length : 0, vol = reps.length && reps.some(x => x.v);
-  const ids = [...new Set(inOrder().reverse().flatMap(s => s.ex.map(x => x.id)))]; if (!ids.includes(ui.exo)) ui.exo = ids.find(i => exoSeries(i).length > 1) || ids[0];
+  const ids = [...new Set(regular().reverse().flatMap(s => s.ex.map(x => x.id)))].filter(id => !isFlex(id)); if (!ids.includes(ui.exo)) ui.exo = ids.find(i => exoSeries(i).length > 1) || ids[0];
   const e = EXO[ui.exo], ms = Object.keys(METRICS).filter(k => METRICS[k].ok(e)); if (!ms.includes(ui.metric)) ui.metric = ms[0];
   const M = METRICS[ui.metric], h = cut(exoSeries(ui.exo)), fm = v => M.f(v, e), up = h.length > 1 ? h[h.length - 1][ui.metric] - h[0][ui.metric] : 0;
   return `<div class="opts even" role="group" aria-label="${t('Période', 'Period')}">${[5, 13, 26, 0].map(r => opt('range', r, tr(RANGES[r]), ui.range === r)).join('')}</div>
@@ -326,7 +332,7 @@ const F = {
   goal: () => `<div class="opts wide">${Object.entries(GOALS).map(([k, g]) => opt('goal', k, tr(g.n), S.prof.goal === k, tr(g.d))).join('')}</div>`,
   days: () => `<div class="opts even">${WEEK.map(d => `<button type="button" class="opt" data-act="day" data-v="${d}" aria-pressed="${S.prof.days.includes(d)}" aria-label="${tr(DAYS[d])}">${tr(DAYS[d]).slice(0, 2)}</button>`).join('')}</div>`,
   hour: () => `<input type="time" data-set="hour" value="${esc(S.prof.hour)}" aria-label="${t('Heure d’entraînement', 'Training time')}">`,
-  size: () => `<div class="row size"><label>${t('Poids, en kg', 'Weight, in kg')}<input type="number" inputmode="decimal" min="30" max="250" step="any" data-set="kg" value="${S.prof.kg || ''}"></label><label>${t('Taille, en cm', 'Height, in cm')}<input type="number" inputmode="numeric" min="120" max="230" data-set="cm" value="${S.prof.cm || ''}"></label></div><p class="dim small" style="margin:14px 0 8px">${t('Sexe, pour ton avatar et tes charges', 'Sex, for your avatar and your loads')}</p><div class="opts even">${opt('sex', 'f', t('Femme', 'Female'), S.prof.sex === 'f')}${opt('sex', 'm', t('Homme', 'Male'), S.prof.sex === 'm')}${opt('sex', '', t('Non précisé', 'Not stated'), !S.prof.sex)}</div><div id="tips">${tips()}</div>`,
+  size: () => `<div class="row size"><label>${t('Poids, en kg', 'Weight, in kg')}<input type="number" inputmode="decimal" min="30" max="250" step="any" data-set="kg" value="${S.prof.kg || ''}"></label><label>${t('Taille, en cm', 'Height, in cm')}<input type="number" inputmode="numeric" min="120" max="230" data-set="cm" value="${S.prof.cm || ''}"></label></div><div id="tips">${tips()}</div>`,
   min: () => `<div class="opts even">${[20, 30, 45, 60, 75].map(m => opt('min', m, m, S.prof.min === m)).join('')}</div>`,
   notif: () => {
     const ok = canNotify(), refused = 'Notification' in window && Notification.permission === 'denied';
@@ -334,14 +340,18 @@ const F = {
     return `<p class="dim">${t('Le calendrier du téléphone te prévient même quand l’appli est fermée : 30 minutes avant, puis à l’heure dite.', 'Your phone calendar alerts you even when the app is closed: 30 minutes before, then on time.')}</p><div class="stack"><div class="row">${btn('ics', t('Calendrier', 'Calendar'))}${btn('gcal', 'Google Agenda')}</div><p class="dim">${site}</p>${'Notification' in window && !ok && !refused ? btn('notif', t('Activer les notifications', 'Turn on notifications')) : ''}</div>`;
   }
 };
+Object.assign(F, Start.fields);
 const field = (title, html, hint = '') => `<div class="field"><h3>${title}</h3>${hint ? `<p class="dim">${hint}</p>` : ''}${html}</div>`;
 SCREENS.prefs = () => `<h1>${t('Réglages', 'Settings')}</h1>
   ${field(t('Jours d’entraînement', 'Training days'), F.days(), t('Chaque jour coché est un rendez-vous pour ta série. Venir la veille compte aussi.', 'Each ticked day is an appointment for your streak. Coming the day before counts too.'))}
   ${field(t('Heure', 'Time'), F.hour())}${field(t('Rappels', 'Reminders'), F.notif())}
+  ${field(t('Mon avatar', 'My avatar'), btn('look', t('Silhouette, corpulence, squelette', 'Figure, build, skeleton')))}
   ${field(t('Poids et taille', 'Weight and height'), F.size(), t('Facultatif. Sert à estimer tes charges et à choisir des exercices adaptés, rien ne quitte l’appareil.', 'Optional. Used to estimate your loads and pick suitable exercises, nothing leaves the device.'))}
   ${field(t('Matériel', 'Equipment'), F.eq(), t('Un jeu par lieu. Le programme s’adapte dès que tu changes.', 'One set per place. The programme adapts as soon as you change it.'))}${field(t('Évolution du programme', 'Programme evolution'), F.auto())}${field(t('Durée d’une séance, en minutes', 'Session length, in minutes'), F.min())}${field(t('Niveau', 'Level'), F.lvl())}${field(t('Objectif', 'Goal'), F.goal())}
+  ${field(t('Mon sport', 'My sport'), F.sport(), t('Le programme y ajoute les sauts et les muscles qui lui servent.', 'The programme adds the jumps and muscles it calls for.'))}${field(t('Avant et après la séance', 'Before and after the session'), F.extra(), t('Environ 3 minutes chacun, enchaînés par l’appli.', 'About 3 minutes each, run by the app.'))}
+  ${field(t('Test de départ', 'Starting test'), btn('test', S.testing ? t('Reprendre le test', 'Resume the test') : S.tests.length ? t('Refaire le test', 'Take it again') : t('Faire le test, 10 min', 'Take the test, 10 min')))}
   ${field(t('Pause', 'Pause'), btn('pause', S.paused ? t('Reprendre la série', 'Resume the streak') : t('Mettre la série en pause', 'Pause the streak')), t('Maladie, blessure, vacances : la série se fige et ne casse pas.', 'Illness, injury, holidays: the streak freezes and does not break.'))}
-  ${field(t('Tutoriel', 'Tutorial'), btn('tour-again', t('Revoir le tutoriel', 'Replay the tutorial')))}
+  ${field(t('Aide', 'Help'), `<div class="row">${btn('guide', t('Guide', 'Guide'))}${btn('tour-again', t('Revoir le tutoriel', 'Replay the tutorial'))}</div>`)}
   ${field(t('Son et langue', 'Sound and language'), `<div class="opts">${opt('sound', '', S.prof.sound ? t('Son activé', 'Sound on') : t('Son coupé', 'Sound off'), S.prof.sound)}${opt('lang', 'fr', 'Français', LANG === 'fr')}${opt('lang', 'en', 'English', LANG === 'en')}</div>`)}
   ${field(t('Données', 'Data'), `<div class="stack"><div class="row">${btn('export', t('Sauvegarder', 'Back up'))}${btn('import', t('Restaurer', 'Restore'))}</div>${btn('copies', t('Copies automatiques', 'Automatic copies'), 'alt wide')}<p class="dim">${outside()} ${t(`Version ${APP}, mise à jour automatique.`, `Version ${APP}, updates automatically.`)}</p>${btn('wipe', t('Tout effacer', 'Erase everything'), 'txt danger')}</div>`, t('Tout reste sur cet appareil, et une mise à jour n’efface rien. En revanche, supprimer l’icône de l’appli ou vider le navigateur efface tout, copies comprises : garde un fichier ailleurs.', 'Everything stays on this device, and an update erases nothing. But deleting the app icon or clearing the browser erases everything, copies included: keep a file elsewhere.'))}
   <p class="dim small" style="margin-top:28px">${t('En cas de douleur ou de problème de santé, demande l’avis d’un médecin avant de t’entraîner.', 'If you have pain or a health condition, ask a doctor before training.')}</p>`;
@@ -350,15 +360,7 @@ const shortDay = (d, o = { day: 'numeric', month: 'long' }) => new Date(d).toLoc
 const unsaved = () => S.sessions.length - (S.out.d ? Math.min(S.out.n, S.sessions.length) : 0);
 const outside = () => S.out.d ? t(`Dernier fichier sauvegardé le ${shortDay(+day(S.out.d))}.`, `Last file saved on ${shortDay(+day(S.out.d))}.`) : t('Aucun fichier sauvegardé pour l’instant.', 'No file saved yet.');
 
-SCREENS.hello = () => {
-  const k = ui.step, next = label => `<div style="margin-top:26px">${btn('hello-next', label, 'go')}</div>${k > 1 ? btn('hello-back', t('Retour', 'Back'), 'txt') : ''}`;
-  if (k === 0) return `<h1 style="font-size:46px">Surchauffe</h1><p style="margin:12px 0 0;font-size:18px">${t('Voici ton corps, à froid. Touche un muscle, l’appli construit la séance, et il chauffe à chaque série.', 'This is your body, cold. Tap a muscle, the app builds the session, and it heats up with every set.')}</p>${next(t('Commencer', 'Get started'))}${btn('import', t('J’ai déjà une sauvegarde', 'I already have a backup'), 'txt')}`;
-  if (k === 1) return `<h1>${t('Qu’as-tu sous la main ?', 'What do you have at hand?')}</h1><div class="field"><p class="dim">${t('Où t’entraînes-tu le plus souvent ? Tu pourras changer de lieu à tout moment.', 'Where do you train most often? You can switch place at any time.')}</p>${F.eq()}</div>${next(t('Continuer', 'Continue'))}`;
-  if (k === 2) return `<h1>${t('D’où pars-tu ?', 'Where are you starting from?')}</h1>${field(t('Niveau', 'Level'), F.lvl())}${field(t('Objectif', 'Goal'), F.goal())}${next(t('Continuer', 'Continue'))}`;
-  if (k === 3) return `<h1>${t('Quel est ton gabarit ?', 'What is your build?')}</h1><div class="field"><p class="dim">${t('Facultatif. Sert à estimer tes charges et à choisir des exercices adaptés. Rien ne quitte ton appareil.', 'Optional. Used to estimate your loads and pick suitable exercises. Nothing leaves your device.')}</p>${F.size()}</div>${next(t('Continuer', 'Continue'))}`;
-  if (k === 4) return `<h1>${t('Quand t’entraînes-tu ?', 'When do you train?')}</h1>${field(t('Jours', 'Days'), F.days(), t('Ta série tient tant que tu n’en manques aucun.', 'Your streak holds as long as you miss none.'))}${field(t('Heure', 'Time'), F.hour())}${field(t('Durée, en minutes', 'Length, in minutes'), F.min())}${next(t('Continuer', 'Continue'))}`;
-  return `<h1>${t('On te prévient ?', 'Want a nudge?')}</h1><div class="field">${F.notif()}</div>${next(t('Choisir mes muscles', 'Pick my muscles'))}`;
-};
+Object.assign(SCREENS, Start.screens);
 
 /* ---------- Séance ---------- */
 const curItem = () => S.active.items[S.active.cur];
@@ -375,25 +377,27 @@ SCREENS.run = () => {
   const c = curItem().ex; over.innerHTML = body && !resting() && Moves.MOVES[c] ? `<p class="phase" data-id="${c}">${tr(Moves.MOVES[c].w[0])}</p>` : '';
   const a = S.active, i = curItem(), e = EXO[i.ex], n = i.log.length, full = n >= i.sets, last = a.cur === a.items.length - 1, prev = lastSets(i.ex), d = dial();
   const segs = `<div class="segs" aria-hidden="true">${a.items.map((x, k) => `<span class="${k === a.cur ? 'cur' : ''}">${Array.from({ length: Math.max(x.sets, x.log.length) }, (_, j) => `<i class="${j < x.log.length ? 'on' : ''}"></i>`).join('')}</span>`).join('')}</div>`;
-  const pr = bestOf(i.ex), head = `<div class="run"><div class="row between">${btn('quit', t('Quitter', 'Leave'), 'txt')}<span class="dim">${t('Exercice', 'Exercise')} ${a.cur + 1}/${a.items.length}</span></div>${segs}`;
+  const pr = bestOf(i.ex), head = `<div class="run"><div class="row between">${btn('quit', t('Quitter', 'Leave'), 'txt')}<span class="dim">${i.aux === 'warm' ? t('Échauffement', 'Warm-up') : i.aux === 'cool' ? t('Retour au calme', 'Cool-down') : t('Exercice', 'Exercise')} ${a.cur + 1}/${a.items.length}</span></div>${segs}`;
   const log = n ? `<div class="logged">${i.log.map((s, k) => `<button type="button" class="${pr && power(e, s) > pr.p ? 'pr' : ''}" data-act="undo" data-v="${k}" aria-label="${t('Retirer la série', 'Remove set')} ${k + 1}">${setText(i.ex, s)}</button>`).join('')}</div>` : '';
   if (a.timer) {
     const rest = a.timer.k === 'rest', nx = full ? a.items[a.cur + 1] : i;
-    return head + `<div class="clock"><h2>${rest ? t('Repos', 'Rest') : tr(e.n)}</h2><span class="num" id="clock" role="timer"></span>${'<span class="bar"><i id="clockbar"></i></span>'}<p class="dim">${rest && nx ? (full ? t('Ensuite : ', 'Next: ') + tr(EXO[nx.ex].n) : t(`Ensuite : série ${n + 1} sur ${i.sets}`, `Next: set ${n + 1} of ${i.sets}`)) : tr(e.cue)}</p></div>${rest && n ? effort(i) : ''}<div class="row">${btn('more', '+15 s')}${btn('skip', rest ? t('Passer', 'Skip') : t('Terminer la série', 'End set'))}</div>${log}</div>`;
+    const soon = rest && nx && isFlex(nx.ex);
+    return head + `<div class="clock"><h2>${soon ? tr(EXO[nx.ex].n) : rest ? t('Repos', 'Rest') : tr(e.n)}</h2>${!rest && e.side ? `<p class="side" id="side">${t('Premier côté', 'First side')}</p>` : ''}<span class="num" id="clock" role="timer"></span>${'<span class="bar"><i id="clockbar"></i></span>'}<p class="dim">${soon ? t('Mets-toi en place. ', 'Get into position. ') + tr(EXO[nx.ex].cue) : rest && nx ? (full ? t('Ensuite : ', 'Next: ') + tr(EXO[nx.ex].n) : t(`Ensuite : série ${n + 1} sur ${i.sets}`, `Next: set ${n + 1} of ${i.sets}`)) : tr(e.cue)}</p></div>${rest && n && !e.k ? effort(i) : ''}<div class="row">${btn('more', '+15 s')}${btn('skip', rest ? t('Passer', 'Skip') : t('Terminer la série', 'End set'))}</div>${log}</div>`;
   }
   const num = (k, label, step) => `<div class="dial"><button type="button" data-act="dial" data-v="${k}:-${step}" aria-label="${t('Moins', 'Less')}">−</button><label>${label}<input type="number" inputmode="decimal" min="0" step="any" data-dial="${k}" value="${d[k]}"></label><button type="button" data-act="dial" data-v="${k}:${step}" aria-label="${t('Plus', 'More')}">+</button></div>`;
   const s0 = suggest(i), hint = [full ? '' : d.why || s0.why, n ? '' : warmup(i, s0.w), prev ? t('La dernière fois : ', 'Last time: ') + prev.map(s => setText(i.ex, s)).join(', ') + '.' : ''].filter(Boolean).join(' ');
-  const goal = `<p class="target"><span class="dim">${t('Objectif', 'Goal')}</span> <b>${i.sets} × ${s0.r}${e.u === 's' ? ' s' : isLoaded(e) && s0.w ? t(' à ', ' at ') + kg(s0.w) + '\u00a0kg' : ' reps'}</b>${e.u === 's' ? '' : `<span class="dim">, ${t('garde', 'keep')} ${keepIn(i)} ${isLoaded(e) ? 'reps' : t('de côté', 'in reserve')}</span>`}</p>`;
+  const goal = `<p class="target"><span class="dim">${t('Objectif', 'Goal')}</span> <b>${i.sets} × ${s0.r}${e.u === 's' ? ' s' : isLoaded(e) && s0.w ? t(' à ', ' at ') + kg(s0.w) + '\u00a0kg' : ' reps'}</b>${e.side ? `<span class="dim">, ${t(`${s0.r / 2} s par côté`, `${s0.r / 2} s a side`)}</span>` : ''}${e.u === 's' || e.k ? '' : `<span class="dim">, ${t('garde', 'keep')} ${keepIn(i)} ${isLoaded(e) ? 'reps' : t('de côté', 'in reserve')}</span>`}</p>`;
   const main = full ? (last ? btn('finish', t('Terminer la séance', 'Finish the session'), 'go') : btn('fwd', t('Exercice suivant', 'Next exercise'), 'go'))
     : e.u === 's' ? btn('work', t(`Lancer la série ${n + 1} sur ${i.sets}`, `Start set ${n + 1} of ${i.sets}`), 'go') : btn('log', t(`Série ${n + 1} sur ${i.sets} faite`, `Set ${n + 1} of ${i.sets} done`), 'go');
-  return head + `<div class="row between"><h1>${tr(e.n)}</h1>${btn('demo', t('Technique', 'Technique'), 'txt', `data-v="${i.ex}"`)}</div><p class="dim">${tr(e.cue)}</p>${goal}${log}${full ? effort(i) : `<div class="dials">${isLoaded(e) ? num('w', 'kg', stepOf(e)) : ''}${num('r', e.u === 's' ? t('secondes', 'seconds') : 'reps', e.u === 's' ? 5 : 1)}</div>`}${main}<p class="dim small" style="margin-top:12px">${hint}</p>
-    <div class="row between" style="margin-top:4px">${full ? btn('extra', t('Une série de plus', 'One more set'), 'txt') : n ? btn('skip-ex', t('Passer à la suite', 'Move on'), 'txt') : btn('swap', t('Changer d’exercice', 'Swap exercise'), 'txt')}${a.cur ? btn('prev', t('Précédent', 'Previous'), 'txt') : !last && !full && !n ? btn('skip-ex', t('Suivant', 'Next'), 'txt') : ''}</div></div>`;
+  return head + `<div class="row between"><h1>${tr(e.n)}</h1>${btn('demo', t('Technique', 'Technique'), 'txt', `data-v="${i.ex}"`)}</div><p class="dim">${tr(e.cue)}</p>${goal}${log}${full ? e.k ? '' : effort(i) : `<div class="dials">${isLoaded(e) ? num('w', 'kg', stepOf(e)) : ''}${num('r', e.u === 's' ? t('secondes', 'seconds') : 'reps', e.u === 's' ? 5 : 1)}</div>`}${main}<p class="dim small" style="margin-top:12px">${hint}</p>
+    <div class="row between" style="margin-top:4px">${full ? btn('extra', t('Une série de plus', 'One more set'), 'txt') : n || i.aux ? btn('skip-ex', t('Passer à la suite', 'Move on'), 'txt') : btn('swap', t('Changer d’exercice', 'Swap exercise'), 'txt')}${a.cur ? btn('prev', t('Précédent', 'Previous'), 'txt') : !last && !full && !n && !i.aux ? btn('skip-ex', t('Suivant', 'Next'), 'txt') : ''}</div></div>`;
 };
 function setTimer(k, secs) { S.active.timer = { k, end: +clock() + secs * 1000, total: secs }; save(); render(); aim(); tick(); }
 function tick() {
   const tm = S.active && S.active.timer; if (!tm || ui.screen !== 'run') return;
   const left = (tm.end - clock()) / 1000; if (left <= 0) return timeUp(left > -5);
   const c = $('#clock'); if (!c) return; const txt = mmss(left); if (c.textContent !== txt) { c.textContent = txt; if (left <= 3.2) beep([440]); }
+  const sd = $('#side'); if (sd && tm.k === 'work' && left <= tm.total / 2 && !sd.dataset.on) { sd.dataset.on = 1; sd.textContent = t('Change de côté', 'Switch sides'); if (left > tm.total / 2 - 2) { beep([523, 523]); buzz([60, 60, 60]); } }
   $('#clockbar').style.setProperty('--v', (tm.k === 'rest' ? left / tm.total : 1 - left / tm.total).toFixed(4));
 }
 function timeUp(loud) {
@@ -401,7 +405,12 @@ function timeUp(loud) {
   if (loud) { beep([660, 880]); buzz([120, 60, 120]); if (document.hidden) notify(k === 'rest' ? t('Repos terminé', 'Rest is over') : t('Série terminée', 'Set complete'), tr(EXO[curItem().ex].n), 'repos'); }
   if (k === 'work') return logSet(); afterRest();
 }
-function afterRest() { const i = curItem(); if (i.log.length >= i.sets && S.active.cur < S.active.items.length - 1) { S.active.cur++; } save(); render(); aim(); }
+function afterRest() {
+  const i = curItem(); if (i.log.length >= i.sets && S.active.cur < S.active.items.length - 1) { S.active.cur++; } const nx = curItem();
+  /* les étirements s'enchaînent sans toucher le téléphone */
+  if (isFlex(i.ex) && isFlex(nx.ex) && nx.log.length < nx.sets) return setTimer('work', Math.max(5, +dial().r || nx.lo));
+  save(); render(); aim();
+}
 function logSet() {
   const a = S.active, i = curItem(), d = dial(), e = EXO[i.ex], s = { w: isLoaded(e) ? Math.max(0, +d.w || 0) : 0, r: Math.max(1, Math.round(+d.r || 0)) }, pr = bestOf(i.ex);
   const before = Math.max(0, ...i.log.map(x => power(e, x))); i.log.push(s); buzz(30);
@@ -411,13 +420,14 @@ function logSet() {
 }
 SCREENS.end = () => {
   const o = ui.end, l = levelOf(XP.value);
-  return `<div class="end"><p class="dim">${t(`Séance terminée, ${mins(o.dur)}`, `Session complete, ${mins(o.dur)}`)}</p><h1>${o.streakUp && S.streak.n > 1 ? t(`${S.streak.n} séances d’affilée`, `${S.streak.n} sessions in a row`) : t('Bien chauffé', 'Nicely heated')}</h1>
+  return `<div class="end"><p class="dim">${t(`Séance terminée, ${mins(o.dur)}`, `Session complete, ${mins(o.dur)}`)}</p><h1>${o.calm ? t('Bien étiré', 'Nicely stretched') : o.streakUp && S.streak.n > 1 ? t(`${S.streak.n} séances d’affilée`, `${S.streak.n} sessions in a row`) : t('Bien chauffé', 'Nicely heated')}</h1>
     <p style="margin-top:14px"><span class="num xp" id="xp">+${nb(o.xp)}</span> XP</p><div class="row between lv"><b id="lv" aria-live="polite">${t('Niveau', 'Level')} ${l}</b><span class="dim" id="rk">${tr(rankOf(l))}</span></div>${xpBar('big')}
     <ul class="sum">${o.lines.map(x => `<li><span>${esc(x[0])}</span><span>+${nb(x[1])}</span></li>`).join('')}</ul>
     ${o.prs.map(p => `<p class="win"><b>${t('Record', 'Record')}</b><br>${tr(EXO[p.id].n)}, ${setText(p.id, p.set)}</p>`).join('')}${o.goals.map(g => `<p class="win"><b>${t('Objectif de 8 semaines atteint', '8-week goal reached')}</b><br>${tr(EXO[g.id].n)}, ${setText(g.id, g)}</p>`).join('')}${o.shield ? `<p class="win"><b>${t('Bouclier gagné', 'Shield earned')}</b><br>${t('Il protège ta série une fois si tu manques un jour.', 'It protects your streak once if you miss a day.')}</p>` : ''}${o.badges.map(b => `<p class="win"><b>${tr(BADGES[b][0])}</b><br>${tr(BADGES[b][1])}</p>`).join('')}
     ${o.next.length ? `<h2 style="margin-top:28px">${t('La prochaine fois', 'Next time')}</h2><ul class="sum">${o.next.map(x => `<li><span>${tr(EXO[x.id].n)}</span><span>${setText(x.id, x.s)}</span></li>`).join('')}</ul>` : ''}${(r => r.state === 'go' ? '' : `<p class="win"><b>${tr(STATE[r.state])}</b><br>${r.why[0].txt} ${r.why[0].fix}</p>`)(recovery())}
     ${o.evo && o.evo.length ? `<h2 style="margin-top:28px">${t('Ton programme a évolué', 'Your programme has evolved')}</h2>${o.evo.map(e => `<p class="win"><b>${tr(e.n)}</b><br>${tr(e.why)}</p>`).join('')}${btn('evo-undo', t('Annuler', 'Undo'), 'txt')}` : ''}
     ${unsaved() >= 12 ? `<div class="win"><b>${t('Mets ta progression à l’abri', 'Keep your progress safe')}</b><p style="margin-bottom:12px">${t(`${unsaved()} séances n’existent que sur ce téléphone. Enregistre le fichier dans iCloud ou Drive.`, `${unsaved()} sessions exist only on this phone. Save the file to iCloud or Drive.`)}</p>${btn('export', t('Sauvegarder', 'Back up'), 'alt wide')}</div>` : ''}
+    ${o.ms && o.ms.length ? `<div class="win">${btn('cooldown', t(`Enchaîner sur des étirements, ${estimate(coolFor(o.ms))} min`, `Follow with stretches, ${estimate(coolFor(o.ms))} min`), 'alt wide')}</div>` : ''}
     <p class="dim" style="margin:20px 0">${deadline()[0]}.</p>${btn('tab', t('Retour au corps', 'Back to the body'), 'go', 'data-v="body"')}</div>`;
 };
 /* la barre se remplit, et le personnage change sous les yeux quand un niveau est franchi */
@@ -438,7 +448,7 @@ function countUp() {
 function home() { if (!ui.demo) return; ui.demo = null; if (body) $('#stage').prepend($('#body')); paintBody(); aim(); }
 function demo(id, back) {
   const e = EXO[id], m = Moves.MOVES[id], tip = fitTip(id), kgs = liftedBy(id), row = (a, b) => `<dt>${a}</dt><dd>${b}</dd>`;
-  openSheet(tr(e.n), `${body ? `<div id="demo"><p class="phase" data-id="${id}">${tr(m.w[0])}</p></div>` : ''}<p>${tr(e.cue)}</p><dl class="tips">${row(t('À éviter', 'Avoid'), tr(m.no))}${m.hold || m.loop ? '' : row(t('Rythme', 'Tempo'), m.fast ? t('Explosif à la montée, contrôlé au retour.', 'Explosive up, controlled on the way back.') : t('1 seconde sur l’effort en soufflant, 2 secondes sur le retour.', '1 second on the effort, breathing out, 2 seconds on the return.'))}${tip ? row(t('Réglage', 'Set-up'), tip) : ''}${kgs ? row(t('Charge réelle', 'Real load'), t(`Environ ${kgs} kg de ton poids.`, `About ${kgs} kg of your bodyweight.`)) : ''}${row('Muscles', names(e.p) + (e.s.length ? t(', avec l’aide de : ', ', helped by: ') + names(e.s).toLowerCase() : ''))}</dl>`, back ? btn('demo-back', t('Retour à la liste', 'Back to the list'), 'alt wide') : '');
+  openSheet(tr(e.n), `${body ? `<div id="demo"><p class="phase" data-id="${id}">${tr(m.w[0])}</p></div>` : ''}<p>${tr(e.cue)}</p><dl class="tips">${row(t('À éviter', 'Avoid'), tr(m.no))}${m.hold || m.loop ? '' : row(t('Rythme', 'Tempo'), e.k === 'flex' ? t('Lent, au rythme de ta respiration.', 'Slow, in time with your breathing.') : m.fast ? t('Explosif à la montée, contrôlé au retour.', 'Explosive up, controlled on the way back.') : t('1 seconde sur l’effort en soufflant, 2 secondes sur le retour.', '1 second on the effort, breathing out, 2 seconds on the return.'))}${tip ? row(t('Réglage', 'Set-up'), tip) : ''}${kgs ? row(t('Charge réelle', 'Real load'), t(`Environ ${kgs} kg de ton poids.`, `About ${kgs} kg of your bodyweight.`)) : ''}${row('Muscles', names(e.p) + (e.s.length ? t(', avec l’aide de : ', ', helped by: ') + names(e.s).toLowerCase() : ''))}</dl>`, back ? btn('demo-back', t('Retour à la liste', 'Back to the list'), 'alt wide') : '');
   ui.demo = { id, back }; if (!body) return; $('#demo').prepend($('#body')); body.active(true); body.select(new Set()); body.heat(lit(id)); body.perform(id);
 }
 function openSheet(title, html, foot = '') {
@@ -448,7 +458,7 @@ function openSheet(title, html, foot = '') {
 const closeSheet = () => { if (sheet.open) sheet.close(); };
 sheet.addEventListener('click', e => { if (e.target === sheet) closeSheet(); });
 function buildSheet() {
-  const d = ui.draft, sore = d.missing.filter(m => !EXOS.some(e => usable(e) && e.p.includes(m) && !hurts(e.id))), late = d.missing.filter(m => !sore.includes(m)), note = (a, l) => l.length ? `<p class="dim" style="margin-top:10px">${a + names(l)}.</p>` : '';
+  const d = ui.draft, sore = d.missing.filter(m => !LIFTS.some(e => usable(e) && e.p.includes(m) && !hurts(e.id))), late = d.missing.filter(m => !sore.includes(m)), note = (a, l) => l.length ? `<p class="dim" style="margin-top:10px">${a + names(l)}.</p>` : '';
   const miss = note(Object.keys(S.pain).length ? t('Laissés au repos à cause de ta douleur : ', 'Rested because of your pain: ') : t('Aucun exercice avec ton matériel pour : ', 'No exercise with your equipment for: '), sore) + note(t('Pas assez de temps pour : ', 'Not enough time for: '), late);
   openSheet(esc(tr(d.n)), `<p class="dim small" style="margin-bottom:8px">${t('Durée, en minutes', 'Length, in minutes')}</p><div class="opts even">${[20, 30, 45, 60, 75].map(m => opt('draft-min', m, m, d.min === m)).join('')}</div>
     <p class="dim small" style="margin:14px 0 4px">${t('Matériel : ', 'Equipment: ')}${S.prof.eq.length ? S.prof.eq.map(k => tr(EQUIP[k])).join(', ') : t('poids du corps', 'bodyweight')}</p>${exoList(d.items, 'draft-swap', 'draft')}${miss}${btn('draft-again', t('Proposer autre chose', 'Suggest something else'), 'txt')}`,
@@ -456,20 +466,21 @@ function buildSheet() {
 }
 /* avant chaque séance : forme, douleurs, puis l'objectif chiffré de chaque exercice */
 function briefSheet() {
-  const b = ui.brief; if (b.idx !== null && !b.own) b.items = S.plan.days[b.idx].items; const r = recovery(), soft = eased() || r.state !== 'go', f = S.feel && S.feel.d === iso() ? S.feel.v : '', { items, gone } = adapt(b.items, soft), off = items.length ? '' : 'disabled', rest = r.state === 'rest' && canRest();
-  openSheet(esc(tr(b.n)), `<h3>${t('Comment tu te sens ?', 'How do you feel?')}</h3><div class="opts even" style="margin:10px 0 20px">${Object.keys(FEEL).map(k => opt('feel', k, tr(FEEL[k]), f === k)).join('')}</div>
+  const b = ui.brief; if (b.idx !== null && !b.own) b.items = S.plan.days[b.idx].items; const r = recovery(), soft = eased() || r.state !== 'go', f = S.feel && S.feel.d === iso() ? S.feel.v : '', { items, gone } = adapt(b.items, soft), all = wrap(items), off = items.length ? '' : 'disabled', rest = r.state === 'rest' && canRest();
+  openSheet(esc(tr(b.n)), `${worked().length < 3 ? `<p class="dim" style="margin-bottom:16px">${t('Dis comment tu vas, l’appli ajuste la séance. Puis touche un exercice pour voir le geste.', 'Say how you are, the app adjusts the session. Then tap an exercise to see the move.')} ${btn('guide', t('C’est quoi 3 × 10 ?', 'What is 3 × 10?'), 'txt')}</p>` : ''}<h3>${t('Comment tu te sens ?', 'How do you feel?')}</h3><div class="opts even" style="margin:10px 0 20px">${Object.keys(FEEL).map(k => opt('feel', k, tr(FEEL[k]), f === k)).join('')}</div>
     <h3>${t('Une douleur aujourd’hui ?', 'Any pain today?')}</h3><div style="margin:10px 0 20px">${painPick()}</div>
     ${r.state === 'go' ? '' : `<h3 style="margin-bottom:8px">${meter(r)} ${tr(STATE[r.state])}</h3>${whyList(r)}`}
     <div class="row between gear"><h3>${t('Matériel : ', 'Equipment: ')}${tr(PLACES[S.prof.place]).toLowerCase()}</h3>${btn('gear', t('Changer', 'Change'), 'txt')}</div>
+    ${items.length ? `<h3>${t('Guidé par l’appli', 'Guided by the app')}</h3><div style="margin:10px 0 20px">${F.extra()}</div>` : ''}
     <h3>${t('Tes objectifs', 'Your goals')}</h3>${gone.length ? `<p class="dim small" style="margin-top:6px">${gone.some(hurts) ? t('Écarté à cause de la douleur : ', 'Left out because of pain: ') : t('Remplacé, matériel absent : ', 'Replaced, equipment missing: ')}${gone.map(id => tr(EXO[id].n)).join(', ')}.</p>` : ''}${items.length ? aimList(items, 'brief') : `<p class="dim" style="margin-top:8px">${t('Aucun exercice de cette séance ne ménage la zone. Fais travailler le reste du corps, ou repose-toi.', 'No exercise in this session spares the area. Train the rest of your body, or rest.')}</p>${btn('spare', t('Séance sur les autres muscles', 'Session on other muscles'), 'alt wide" style="margin-top:12px')}`}`,
-    !soft ? btn('go-full', t(`Démarrer, ${estimate(items)} min`, `Start, ${estimate(items)} min`), 'go', off)
-      : `<div class="stack">${rest ? btn('rest', t('Me reposer, série protégée', 'Rest, streak protected'), 'go') : btn('go-light', t(`Version allégée, ${estimate(items)} min`, `Light version, ${estimate(items)} min`), 'go', off)}<div class="row">${rest ? btn('go-light', t('Version allégée', 'Light version'), 'alt', off) : ''}${btn('go-full', t('Séance complète', 'Full session'), 'alt', off)}</div></div>`);
+    !soft ? btn('go-full', t(`Démarrer, ${estimate(all)} min`, `Start, ${estimate(all)} min`), 'go', off)
+      : `<div class="stack">${rest ? btn('rest', t('Me reposer, série protégée', 'Rest, streak protected'), 'go') : btn('go-light', t(`Version allégée, ${estimate(all)} min`, `Light version, ${estimate(all)} min`), 'go', off)}<div class="row">${rest ? btn('go-light', t('Version allégée', 'Light version'), 'alt', off) : ''}${btn('go-full', t('Séance complète', 'Full session'), 'alt', off)}</div></div>`);
 }
 function brief(n, items, idx = null) { unpeek(); ui.brief = { n, items, idx }; briefSheet(); }
 const keepSheet = fn => { const y = sheet.scrollTop; fn(); sheet.scrollTop = y; };
 /* une réponse change : on rafraîchit là où la question a été posée */
 const answered = () => { save(); if (sheet.open && ui.brief) keepSheet(briefSheet); else keepScroll(render); };
-const FROM = { draft: () => buildSheet(), brief: () => briefSheet(), swap: () => swapSheet(...ui.swapArgs) };
+const FROM = { draft: () => buildSheet(), brief: () => briefSheet(), ...Start.from, swap: () => swapSheet(...ui.swapArgs) };
 function makeDraft(seed) { const ms = ui.draft.ms; Object.assign(ui.draft, generate(ms, { min: ui.draft.min, seed: seed || Date.now() })); buildSheet(); }
 function swapSheet(act, item, taken) { ui.swapArgs = [act, item, taken]; const l = swaps(item.ex, taken).sort((a, b) => hurts(a.id) - hurts(b.id)); openSheet(t('Remplacer par', 'Replace with'), l.length ? `<ul class="exos">${l.map(e => `<li>${exoName(e.id, hurts(e.id) ? t('Sollicite ta zone douloureuse', 'Loads your painful area') : names(e.p), 'swap')}${btn(act, t('Choisir', 'Choose'), 'txt', `data-v="${e.id}"`)}</li>`).join('')}</ul>` : `<p class="dim">${t('Aucun autre exercice avec ton matériel. Ajoute ce que tu as juste en dessous.', 'No other exercise with your equipment. Add what you have just below.')}</p>`, btn('gear', t('Changer mon matériel', 'Change my equipment'), 'alt wide')); }
 const musclePick = (act, set) => `<div class="opts">${ALL.map(m => opt(act, m, tr(MUSCLE[m].n), set.has(m))).join('')}</div>`;
@@ -518,12 +529,12 @@ const ACT = {
   pain(v) { if (S.pain[v]) delete S.pain[v]; else S.pain[v] = iso(); answered(); },
   light() { S.light = eased() ? null : addDays(iso(), 6); save(); keepScroll(render); toast(S.light ? t('Semaine légère lancée', 'Light week started') : t('Semaine légère arrêtée', 'Light week ended')); },
   rest() { S.rests[iso()] = 1; save(); closeSheet(); go('body'); toast(t('Repos enregistré, ta série tient', 'Rest logged, your streak holds')); },
-  'go-full'() { begin(ui.brief.n, adapt(ui.brief.items, false).items, ui.brief.idx); }, 'go-light'() { begin(ui.brief.n, adapt(ui.brief.items, true).items, ui.brief.idx); },
+  'go-full'() { begin(ui.brief.n, wrap(adapt(ui.brief.items, false).items), ui.brief.idx); }, 'go-light'() { begin(ui.brief.n, wrap(adapt(ui.brief.items, true).items), ui.brief.idx); },
   /* muscles hors de la zone douloureuse, les plus reposés d'abord */
-  spare() { const h = heatMap(), idx = ui.brief.idx; let ms = ALL.filter(m => !Object.keys(S.pain).some(z => ZONES[z].m.includes(m)) && EXOS.some(e => usable(e) && e.p.includes(m) && !hurts(e.id))).sort((a, b) => (h[a] || 0) - (h[b] || 0)).slice(0, 6); if (!ms.length) return toast(t('Aucun exercice possible avec ton matériel, repose-toi', 'No exercise possible with your equipment, take a rest')); ms = ALL.filter(m => ms.includes(m)); const g = generate(ms), n = sessionName(ms); ui.brief = { n, items: g.items, idx, own: 1 }; briefSheet(); },
-  sex(v) { S.prof.sex = v; save(); keepScroll(render); if (ui.screen === 'prefs' && innerWidth < 900) toast(t('Avatar changé, à voir sur l’écran Corps', 'Avatar changed, see it on the Body screen')); }, size() { closeSheet(); go('prefs'); const i = $('[data-set="kg"]'); i.scrollIntoView({ block: 'center' }); i.focus(); },
+  spare() { const h = heatMap(), idx = ui.brief.idx; let ms = ALL.filter(m => !Object.keys(S.pain).some(z => ZONES[z].m.includes(m)) && LIFTS.some(e => usable(e) && e.p.includes(m) && !hurts(e.id))).sort((a, b) => (h[a] || 0) - (h[b] || 0)).slice(0, 6); if (!ms.length) return toast(t('Aucun exercice possible avec ton matériel, repose-toi', 'No exercise possible with your equipment, take a rest')); ms = ALL.filter(m => ms.includes(m)); const g = generate(ms), n = sessionName(ms); ui.brief = { n, items: g.items, idx, own: 1 }; briefSheet(); },
+  size() { closeSheet(); go('prefs'); const i = $('[data-set="kg"]'); i.scrollIntoView({ block: 'center' }); i.focus(); },
   'goal-drop'(v) { S.goals = S.goals.filter(g => g.id !== v); S.noGoal[v] = 1; refreshGoals(); save(); keepScroll(render); },
-  'goal-add'() { const l = [...new Set(inOrder().reverse().flatMap(s => s.ex.map(x => x.id)))].filter(id => !S.goals.some(g => g.id === id)).map(makeGoal).filter(Boolean); openSheet(t('Ajouter un objectif', 'Add a goal'), l.length ? `<ul class="exos">${l.map(g => `<li><b>${tr(EXO[g.id].n)}</b>${btn('goal-set', t('Choisir', 'Choose'), 'txt', `data-v="${g.id}"`)}<span class="dim">${setText(g.id, g)} ${t('dans 8 semaines', 'in 8 weeks')}</span></li>`).join('')}</ul>` : `<p class="dim">${t('Tous tes exercices ont déjà un objectif.', 'All your exercises already have a goal.')}</p>`); },
+  'goal-add'() { const l = [...new Set(inOrder().reverse().flatMap(s => s.ex.map(x => x.id)))].filter(id => !EXO[id].k && !S.goals.some(g => g.id === id)).map(makeGoal).filter(Boolean); openSheet(t('Ajouter un objectif', 'Add a goal'), l.length ? `<ul class="exos">${l.map(g => `<li><b>${tr(EXO[g.id].n)}</b>${btn('goal-set', t('Choisir', 'Choose'), 'txt', `data-v="${g.id}"`)}<span class="dim">${setText(g.id, g)} ${t('dans 8 semaines', 'in 8 weeks')}</span></li>`).join('')}</ul>` : `<p class="dim">${t('Tous tes exercices ont déjà un objectif.', 'All your exercises already have a goal.')}</p>`); },
   'goal-set'(v) { const g = makeGoal(v); if (g) { S.goals.push(g); delete S.noGoal[v]; save(); } closeSheet(); keepScroll(render); },
   effort(v) { const i = curItem(), s = i.log[i.log.length - 1]; if (!s) return; Tour.close(); if (s.f === +v) delete s.f; else s.f = +v; ui.dial = null; save(); render(); tick(); },
   tab: v => { closeSheet(); unpeek(); if (v === 'body' && ui.end) { XP.stop(S.xp); ui.end = null; } go(v); },
@@ -572,9 +583,6 @@ const ACT = {
   'del-go'(v) { S.sessions.splice(+v, 1); S.goals = S.goals.filter(g => historyOf(g.id).length); save(); closeSheet(); keepScroll(render); },
   streak() { const s = S.streak; openSheet(s.n ? t(`Série de ${s.n}`, `Streak of ${s.n}`) : t('Ta série', 'Your streak'), `<div class="stack"><p>${t('Elle monte d’un cran à chaque jour d’entraînement et tombe si tu manques un jour prévu. Venir la veille compte.', 'It goes up with each training day and ends if you miss a planned day. Coming the day before counts.')}</p><p>${t(`Plus elle est longue, plus tu gagnes d’XP : ×${kgx(combo(s.n))} en ce moment, jusqu’à ×2.`, `The longer it is, the more XP you earn: ×${kgx(combo(s.n))} right now, up to ×2.`)}</p><p>${t(`Toutes les 5 séances, tu gagnes un bouclier (3 au maximum) qui absorbe un jour manqué. Tu en as ${s.shields}, le prochain arrive dans ${pl(5 - s.fuel, 'séance', 'séances')}.`, `Every 5 sessions you earn a shield (3 at most) that absorbs a missed day. You have ${s.shields}, the next one comes in ${pl(5 - s.fuel, 'session', 'sessions')}.`)}</p><p class="dim">${t(`Ton record : ${s.best}.`, `Your best: ${s.best}.`)}</p></div>`); },
 
-  'hello-next'() { if (ui.step < 5) { ui.step++; render(); view.scrollTop = 0; if (body) body.scan(); return; } S.setup = true; S.app = APP; S.streak.eval = addDays(iso(), -1); save(); go('body'); if (body) body.scan(); Tour.start('home'); },
-  'hello-back'() { ui.step--; render(); },
-
   dial(v) { const [k, n] = v.split(':'), d = dial(); d[k] = Math.max(0, Math.round((+d[k] + +n) * 100) / 100); const i = $(`[data-dial="${k}"]`); if (i) i.value = d[k]; },
   log() { wakeAudio(); logSet(); },
   work() { wakeAudio(); setTimer('work', Math.max(5, +dial().r || 30)); },
@@ -587,13 +595,14 @@ const ACT = {
   'swap-set'(v) { const a = S.active; a.items[a.cur] = Object.assign(prescribe(EXO[v], curItem().sets), { log: [] }); save(); closeSheet(); render(); aim(); },
   quit() { const n = doneSets(S.active); openSheet(t('Quitter la séance', 'Leave the session'), `<p class="dim">${n ? t(`${pl(n, 'série enregistrée', 'séries enregistrées')}.`, `${pl(n, 'set logged', 'sets logged')}.`) : t('Aucune série enregistrée.', 'No set logged.')}</p>`, `<div class="stack">${n ? btn('finish', t('Terminer maintenant', 'Finish now'), 'go') : ''}<div class="row">${btn('tab', t('Reprendre plus tard', 'Resume later'), 'alt', 'data-v="body"')}${btn('drop', t('Abandonner', 'Discard'))}</div></div>`); },
   drop() { S.active = null; save(); closeSheet(); awake(false); go('body'); },
-  finish() { closeSheet(); if (!doneSets(S.active)) return; const load = loadOf(S.active.items.filter(i => i.log.length).map(i => ({ id: i.ex, sets: i.log }))); ui.end = finishSession(); ui.end.load = load; XP.stop(ui.end.from); awake(false); ui.sel.clear(); ui.last = null; go('end'); countUp(); if (body) { body.scan(); body.whole(0.25); body.gesture('win'); } beep([523, 659]); buzz([60, 40, 60, 40, 200]); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); }
+  finish() { closeSheet(); if (!doneSets(S.active)) return; const load = loadOf(S.active.items.filter(i => i.log.length).map(i => ({ id: i.ex, sets: i.log }))); const its = S.active.items, real = its.filter(i => i.log.length && !isFlex(i.ex)); ui.end = finishSession(); ui.end.load = load; ui.end.calm = !real.length; ui.end.ms = its.some(i => isFlex(i.ex) && i.log.length && i.aux !== 'warm') ? [] : ofItems(real); XP.stop(ui.end.from); awake(false); ui.sel.clear(); ui.last = null; go('end'); countUp(); if (body) { body.scan(); body.whole(0.25); body.gesture('win'); } beep([523, 659]); buzz([60, 40, 60, 40, 200]); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); }
 };
+Object.assign(ACT, Start.acts);
 const kgx = n => n.toLocaleString(LANG === 'en' ? 'en-GB' : 'fr-FR', { maximumFractionDigits: 2 });
 function begin(n, items, idx = null) { closeSheet(); unpeek(); wakeAudio(); startSession(n, items, idx); ui.dial = null; go('run'); awake(true); if (body) body.scan(); Tour.start('run'); }
 
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) ACT[b.dataset.act](b.dataset.v, b); });
-document.addEventListener('input', e => { const d = e.target.dataset; if (d.dial) dial()[d.dial] = Math.max(0, parseFloat(e.target.value) || 0); });
+document.addEventListener('input', e => { const d = e.target.dataset; if (d.set === 'test') ui.tv = { k: S.testing.at, n: Math.max(0, Math.round(+e.target.value) || 0) }; if (d.dial) dial()[d.dial] = Math.max(0, parseFloat(e.target.value) || 0); });
 sheet.addEventListener('close', () => { home(); ui.brief = null; ui.again = null; if (ui.screen === 'body' && body) body.whole(); });
 /* poids et taille : on ne redessine que les conseils, pour ne pas perdre l'appui sur le bouton suivant */
 document.addEventListener('change', e => {
@@ -622,7 +631,7 @@ function checkUpdate() { if (!reg) return; checked = Date.now(); reg.update().ca
 function applyUpdate() {
   /* séance restée ouverte : on attend que l'appli passe en arrière-plan sans chrono en cours, la séance reprend où elle en était */
   const pausedRun = ui.screen === 'run' && document.hidden && S.active && !S.active.timer;
-  if (!ui.next || (['run', 'end', 'hello'].includes(ui.screen) && !pausedRun) || sheet.open || Tour.on() || (!document.hidden && ui.sel.size) || /^(INPUT|SELECT)$/.test(document.activeElement.tagName)) return;
+  if (!ui.next || (['run', 'end', 'hello', 'test'].includes(ui.screen) && !pausedRun) || sheet.open || Tour.on() || (!document.hidden && ui.sel.size) || /^(INPUT|SELECT)$/.test(document.activeElement.tagName)) return;
   const k = 'surchauffe.maj'; try { if (sessionStorage.getItem(k) === String(ui.next)) return; sessionStorage.setItem(k, ui.next); } catch (e) { return; }      /* un seul essai par version, pas de boucle */
   save(); location.reload();
 }
@@ -643,7 +652,7 @@ function news(n) {
   if (n.k === 'shield') openSheet(t('Ta série tient', 'Your streak holds'), `<p>${t(`Tu as manqué un rendez-vous, un bouclier a pris le coup. Série : ${S.streak.n}. Il t’en reste ${S.streak.shields}.`, `You missed an appointment and a shield took the hit. Streak: ${S.streak.n}. You have ${S.streak.shields} left.`)}</p>`, btn('close', t('Compris', 'Got it'), 'go'));
   else openSheet(t(`Série arrêtée à ${n.n}`, `Streak ended at ${n.n}`), `<p>${t(`Un jour prévu est passé sans séance. Ton record reste ${S.streak.best}, et ton niveau ne bouge pas. Une séance aujourd’hui relance la série.`, `A planned day went by without a session. Your best is still ${S.streak.best} and your level does not change. One session today restarts the streak.`)}</p>`, btn('close', t('On repart', 'Start again'), 'go'));
 }
-setInterval(tick, 200); setInterval(() => { if (Date.now() - checked > 18e5) checkUpdate(); applyUpdate(); remind(); if (ui.screen === 'body' && !document.hidden) wake(); }, 30000);
+setInterval(tick, 200); setInterval(Start.tick, 200); setInterval(() => { if (Date.now() - checked > 18e5) checkUpdate(); applyUpdate(); remind(); if (ui.screen === 'body' && !document.hidden) wake(); }, 30000);
 
 /* ---------- Démarrage ---------- */
 const found = load(); checkStreak(); XP.set(S.xp); if (S.setup && S.sessions.length && !S.goals.length) { refreshGoals(); save(); }
@@ -652,9 +661,9 @@ ui.screen = !S.setup ? 'hello' : S.active ? 'run' : 'body'; render(); whatsNew()
 /* sauvegarde principale absente ou illisible : on reprend la dernière copie */
 if (!found) Vault.latest().then(c => { if (!c || S.setup) return; S = adopt(migrate(JSON.parse(c.data))); save(); checkStreak(); XP.set(S.xp); go(S.active ? 'run' : 'body'); toast(t('Progression retrouvée à partir d’une copie', 'Progress recovered from a copy')); }).catch(e => console.error(e));
 requestAnimationFrame(() => setTimeout(() => {
-  try { body = Body.create($('#body'), { still, sex: S.prof.sex, onFrame: placeTags, onPick(m) { if (ui.demo || ui.screen !== 'body') return; unpeek(); ui.sel.has(m) ? ui.sel.delete(m) : ui.sel.add(m); ui.last = ui.sel.has(m) ? m : null; buzz(12); const x = $('.tray .opts').scrollLeft; render(); $('.tray .opts').scrollLeft = x; Tour.picked(); } }); } catch (e) { console.error(e); }
+  try { body = Body.create($('#body'), { still, sex: S.prof.sex, fat: S.prof.fat ?? 1, onFrame: placeTags, onPick(m) { if (ui.demo || ui.screen !== 'body') return; unpeek(); ui.sel.has(m) ? ui.sel.delete(m) : ui.sel.add(m); ui.last = ui.sel.has(m) ? m : null; buzz(12); const x = $('.tray .opts').scrollLeft; render(); $('.tray .opts').scrollLeft = x; Tour.picked(); } }); } catch (e) { console.error(e); }
   if (!body) { $('#stage').innerHTML = `<p class="dim" style="padding:20px">${t('La 3D n’est pas disponible ici. Utilise la liste des muscles.', '3D is not available here. Use the muscle list.')}</p><div id="over" hidden></div>`; return; }
-  window.body3d = body; render(); evolve(true); aim(); body.scan(); if (S.notice) wake(); if (S.setup && ui.screen === 'body') Tour.start('home');
+  window.body3d = body; render(); evolve(true); aim(); body.scan(); if (S.notice) wake(); if (S.setup && ui.screen === 'body' && !S.testing) Tour.start('home');
 }, 30));
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.app > APP) { ui.next = e.data.app; applyUpdate(); } });

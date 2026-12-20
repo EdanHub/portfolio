@@ -2,18 +2,19 @@
 'use strict';
 const DAY = 864e5, WINDOW = 28, NEED = 4;                       /* jours observés, séances avant la première analyse */
 const inOrder = () => S.sessions.slice().sort((a, b) => a.at - b.at);
-const analysed = () => S.sessions.length >= NEED;
+const regular = () => inOrder().filter(s => !s.test);          /* sans les tests, faits au maximum : ils fausseraient les courbes */
+const analysed = () => worked().length >= NEED;
 
 /* ---------- Progression ----------
    Indice de départ 100. Chaque exercice est comparé à sa propre première fois, puis on fait la moyenne.
    Un nouvel exercice entre au niveau du moment : l'ajouter ne fait ni monter ni baisser la courbe. */
 const KIND = {
   load: e => isLoaded(e) && e.u === 'r',      /* charge maximale estimée, à partir des kilos et des reps */
-  hold: e => !isLoaded(e)                     /* reps au poids du corps et secondes tenues */
+  hold: e => !isLoaded(e) && !e.k             /* reps au poids du corps et secondes tenues */
 };
 function indexSeries(kind) {
   const base = {}, cur = {}, out = []; let idx = 100;
-  inOrder().forEach(s => {
+  regular().forEach(s => {
     let hit = false;
     s.ex.forEach(x => {
       const e = EXO[x.id]; if (!KIND[kind](e)) return; const p = Math.max(0, ...x.sets.map(k => power(e, k))); if (!p) return;
@@ -35,7 +36,7 @@ function weeklyReps() {
 /* historique d'un exercice, une ligne par jour */
 function exoSeries(id) {
   const e = EXO[id], by = {};
-  inOrder().forEach(s => s.ex.forEach(x => { if (x.id === id && x.sets.length) (by[s.date] = by[s.date] || []).push(...x.sets); }));
+  regular().forEach(s => s.ex.forEach(x => { if (x.id === id && x.sets.length) (by[s.date] = by[s.date] || []).push(...x.sets); }));
   return Object.entries(by).map(([d, sets]) => ({ d, sets, kg: Math.max(...sets.map(k => k.w)), top: Math.max(...sets.map(k => k.r)), sum: sets.reduce((a, k) => a + k.r, 0), max: Math.max(...sets.map(k => power(e, k))) }));
 }
 
@@ -55,7 +56,7 @@ const watched = () => S.plan && S.plan.muscles && S.plan.muscles.length ? ALL.fi
 const FACING = { hamstrings: 'quads', quads: 'hamstrings', lats: 'chest', chest: 'lats', biceps: 'triceps', triceps: 'biceps', lowerback: 'abs', abs: 'lowerback' };
 /* exercice qui ne progresse plus : au moins 5 passages, aucun progrès sur les 3 derniers ni depuis 14 jours */
 function plateau(m) {
-  const ids = new Set(S.sessions.filter(s => s.at >= +clock() - 2 * WINDOW * DAY).flatMap(s => s.ex.map(x => x.id)).filter(id => EXO[id].p.includes(m)));
+  const ids = new Set(S.sessions.filter(s => s.at >= +clock() - 2 * WINDOW * DAY).flatMap(s => s.ex.map(x => x.id)).filter(id => EXO[id].p.includes(m) && !EXO[id].k));
   for (const id of ids) {
     const h = exoSeries(id); if (h.length < 5) continue;
     const best = Math.max(...h.map(x => x.max)), at = h.findIndex(x => x.max >= best - 1e-6);

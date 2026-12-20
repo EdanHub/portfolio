@@ -26,7 +26,9 @@ const EQUIP = {
   band:    ['Élastiques', 'Resistance bands'],
   pullup:  ['Barre de traction', 'Pull-up bar'],
   cable:   ['Poulie', 'Cable machine'],
-  machine: ['Machines guidées', 'Gym machines']
+  machine: ['Machines guidées', 'Gym machines'],
+  box:     ['Caisse ou marche solide', 'Plyo box or solid step'],
+  ball:    ['Médecine-ball', 'Medicine ball']
 };
 /* id, noms, muscles principaux, secondaires, matériel requis, niveau (1 à 3), polyarticulaire, unité (r : reps, s : secondes), consigne */
 const EXOS = [
@@ -138,4 +140,56 @@ const EXOS = [
   ['calfmachine', ['Mollets à la machine', 'Calf raise machine'], ['calves'], [], ['machine'], 1, 0, 'r', ['Amplitude complète.', 'Full range of motion.']],
   ['jumprope', ['Corde à sauter', 'Jump rope'], ['calves'], ['shoulders', 'forearms'], [], 2, 1, 's', ['Petits sauts. Sans corde, ça marche aussi.', 'Small hops. It also works without a rope.']]
 ].map(([id, n, p, s, eq, lvl, comp, u, cue]) => ({ id, n, p, s, eq, lvl, comp, u, cue }));
+/* exercices de musculation seuls : eux seuls remplissent les séances classiques */
+const LIFTS = EXOS.slice();
+/* Pliométrie (k: 'plyo'). imp : choc à la réception, de 0 (aucun) à 3 (saut en contrebas) ; même ordre de champs, puis imp */
+const PLYO = [
+  ['snapdown', ['Réception amortie', 'Landing practice'], ['quads', 'glutes'], ['calves'], [], 1, 1, 'r', ['Grandis-toi, descends d’un coup et fige-toi sans bruit.', 'Rise tall, drop fast and freeze without a sound.'], 1],
+  ['pogo', ['Rebonds de chevilles', 'Ankle hops'], ['calves'], ['quads'], [], 1, 0, 's', ['Jambes presque tendues, contact le plus court possible.', 'Legs almost straight, shortest contact you can.'], 1],
+  ['squatjump', ['Squat sauté', 'Squat jumps'], ['quads', 'glutes'], ['calves'], [], 1, 1, 'r', ['Saute haut, atterris en silence, replace-toi entre deux sauts.', 'Jump high, land quietly, reset between jumps.'], 2],
+  ['broadjump', ['Saut en longueur', 'Broad jump'], ['glutes', 'quads'], ['hamstrings', 'calves'], [], 1, 1, 'r', ['Balance les bras, pousse loin devant et tiens la réception.', 'Swing the arms, push far forward and hold the landing.'], 2],
+  ['skater', ['Bonds de patineur', 'Skater jumps'], ['glutes', 'adductors'], ['quads', 'calves'], [], 1, 1, 'r', ['Saute de côté sur une jambe, stabilise avant de repartir. Reps au total.', 'Leap sideways onto one leg, settle before going again. Total reps.'], 2],
+  ['lateralhop', ['Sauts latéraux rapides', 'Quick side hops'], ['calves', 'quads'], ['adductors'], [], 1, 0, 's', ['Pieds joints, de part et d’autre d’une ligne, légers.', 'Feet together, over and back across a line, light.'], 1],
+  ['highknees', ['Montées de genoux', 'High knees'], ['quads', 'calves'], ['abs'], [], 1, 1, 's', ['Genoux à hauteur de hanches, buste droit, bras actifs.', 'Knees to hip height, torso tall, arms driving.'], 1],
+  ['jumplunge', ['Fentes sautées', 'Jumping lunges'], ['quads', 'glutes'], ['calves', 'hamstrings'], [], 2, 1, 'r', ['Change de jambe en l’air, amortis en fente. Reps au total.', 'Switch legs in the air, land in a lunge. Total reps.'], 2],
+  ['tuckjump', ['Saut groupé', 'Tuck jumps'], ['quads', 'abs'], ['calves', 'glutes'], [], 2, 1, 'r', ['Monte les genoux vers la poitrine, sans plier le dos.', 'Drive the knees up to the chest without rounding the back.'], 2],
+  ['bound', ['Foulées bondissantes', 'Bounding'], ['glutes', 'hamstrings'], ['calves', 'quads'], [], 2, 1, 's', ['Grandes foulées en l’air, cheville ferme à chaque appui.', 'Long strides through the air, firm ankle at each contact.'], 2],
+  ['singlehop', ['Cloche-pied', 'Single-leg hops'], ['calves', 'quads'], ['glutes'], [], 2, 0, 's', ['Petits bonds sur un pied, genou stable. Change de côté à mi-temps.', 'Small hops on one foot, steady knee. Switch sides halfway.'], 2, 1],
+  ['boxjump', ['Saut sur caisse', 'Box jumps'], ['quads', 'glutes'], ['calves'], ['box'], 1, 1, 'r', ['Monte d’un bond, redescends en marchant.', 'Jump up, step back down.'], 1],
+  ['depthjump', ['Saut en contrebas', 'Depth jumps'], ['quads', 'calves'], ['glutes'], ['box'], 3, 1, 'r', ['Laisse-toi tomber, rebondis aussitôt le plus haut possible.', 'Step off, rebound at once as high as you can.'], 3],
+  ['incplyopush', ['Pompe explosive surélevée', 'Explosive incline push-up'], ['chest', 'triceps'], ['shoulders'], [], 1, 1, 'r', ['Mains sur un support stable, pousse jusqu’à le quitter.', 'Hands on a stable support, push until you leave it.'], 0],
+  ['plyopush', ['Pompe sautée', 'Plyo push-up'], ['chest', 'triceps'], ['shoulders', 'abs'], [], 2, 1, 'r', ['Les mains quittent le sol, réception coudes souples.', 'Hands leave the floor, land with soft elbows.'], 1],
+  ['burpee', ['Burpee', 'Burpee'], ['quads', 'chest'], ['shoulders', 'abs', 'calves'], [], 2, 1, 'r', ['Planche, retour accroupi, saut. Dos gainé tout du long.', 'Plank, back to a crouch, jump. Keep the back braced.'], 2],
+  ['mountain', ['Grimpeur', 'Mountain climbers'], ['abs', 'shoulders'], ['quads'], [], 1, 1, 's', ['Genoux vers la poitrine en rythme, bassin bas.', 'Knees to the chest in rhythm, hips low.'], 0],
+  ['medslam', ['Ballon au sol', 'Ball slams'], ['lats', 'abs'], ['shoulders', 'triceps'], ['ball'], 1, 1, 'r', ['Grandis-toi, puis claque le ballon au sol avec tout le buste.', 'Reach tall, then slam the ball with your whole trunk.'], 0],
+  ['medchest', ['Lancer de poitrine', 'Chest throw'], ['chest', 'triceps'], ['shoulders', 'abs'], ['ball'], 1, 1, 'r', ['Contre un mur solide, lance vite et droit devant.', 'Against a solid wall, throw fast and straight ahead.'], 0],
+  ['medtwist', ['Lancer en rotation', 'Rotational throw'], ['obliques', 'abs'], ['shoulders', 'glutes'], ['ball'], 1, 1, 'r', ['La hanche tourne d’abord, les bras suivent. Reps par côté.', 'Hips turn first, arms follow. Reps per side.'], 0]
+].map(([id, n, p, s, eq, lvl, comp, u, cue, imp, side]) => ({ id, n, p, s, eq, lvl, comp, u, cue, imp, side: side || 0, k: 'plyo' }));
+/* Étirements et mobilité (k: 'flex'), toujours en secondes. dyn : 1 en mouvement (avant l'effort), 0 tenu (après) ; side : se fait d'un côté puis de l'autre */
+const FLEX = [
+  ['quadstretch', ['Quadriceps debout', 'Standing quad stretch'], ['quads'], [['Talon vers la fesse, genoux serrés, bassin rentré.', 'Heel to glute, knees together, pelvis tucked.']], 0, 1],
+  ['hipflex', ['Fente basse', 'Low lunge'], ['quads', 'glutes'], [['Un genou au sol, avance le bassin sans cambrer.', 'One knee down, push the hips forward without arching.']], 0, 1],
+  ['hamstretch', ['Ischios, talon devant', 'Heel-out hamstring stretch'], ['hamstrings'], [['Jambe avant tendue, penche-toi dos plat.', 'Front leg straight, lean forward with a flat back.']], 0, 1],
+  ['seatedfold', ['Flexion avant assise', 'Seated forward fold'], ['hamstrings', 'lowerback'], [['Assis jambes tendues, avance la poitrine, pas la tête.', 'Sit with legs straight, lead with the chest, not the head.']], 0, 0],
+  ['calfstretch', ['Mollet contre un mur', 'Wall calf stretch'], ['calves'], [['Talon arrière au sol, jambe tendue, pousse le mur.', 'Back heel down, leg straight, push the wall.']], 0, 1],
+  ['butterfly', ['Papillon', 'Butterfly'], ['adductors'], [['Plantes de pieds jointes, laisse descendre les genoux.', 'Soles together, let the knees drop.']], 0, 0],
+  ['figure4', ['Fessier allongé', 'Figure four'], ['glutes'], [['Cheville sur le genou opposé, ramène la cuisse vers toi.', 'Ankle on the opposite knee, pull the thigh towards you.']], 0, 1],
+  ['lyingtwist', ['Torsion allongée', 'Lying twist'], ['obliques', 'lowerback', 'glutes'], [['Genoux d’un côté, épaules au sol, souffle longuement.', 'Knees to one side, shoulders down, breathe out slowly.']], 0, 1],
+  ['childpose', ['Posture de l’enfant', 'Child’s pose'], ['lats', 'lowerback'], [['Fesses sur les talons, allonge les bras loin devant.', 'Sit back on your heels, reach the arms far forward.']], 0, 0],
+  ['cobra', ['Cobra', 'Cobra'], ['abs'], [['Bassin au sol, monte la poitrine sans forcer dans le dos.', 'Hips down, lift the chest without forcing the back.']], 0, 0],
+  ['chestdoor', ['Pectoraux au mur', 'Wall chest stretch'], ['chest', 'biceps'], [['Bras ouvert contre un mur, tourne le buste à l’opposé.', 'Arm open against a wall, turn the chest away.']], 0, 1],
+  ['shouldercross', ['Épaule, bras croisé', 'Cross-body shoulder'], ['shoulders'], [['Ramène le bras tendu contre toi, épaule basse.', 'Bring the straight arm across, shoulder low.']], 0, 1],
+  ['tristretch', ['Triceps derrière la tête', 'Overhead triceps'], ['triceps', 'lats'], [['Coude vers le plafond, main entre les omoplates.', 'Elbow to the ceiling, hand between the shoulder blades.']], 0, 1],
+  ['sidebend', ['Inclinaison latérale', 'Side bend'], ['obliques', 'lats'], [['Bras au-dessus de la tête, penche-toi droit sur le côté.', 'Arm overhead, lean straight to the side.']], 0, 1],
+  ['neckstretch', ['Nuque', 'Neck stretch'], ['traps'], [['Oreille vers l’épaule, l’autre épaule reste basse.', 'Ear to shoulder, keep the other shoulder low.']], 0, 1],
+  ['wriststretch', ['Avant-bras', 'Forearm stretch'], ['forearms'], [['Bras tendu, paume devant, tire doucement les doigts.', 'Arm straight, palm forward, pull the fingers gently.']], 0, 1],
+  ['armcircle', ['Cercles de bras', 'Arm circles'], ['shoulders', 'traps'], [['De petits cercles, puis de plus en plus grands.', 'Small circles, then bigger and bigger.']], 1, 0],
+  ['legswing', ['Balancés de jambe', 'Leg swings'], ['hamstrings', 'quads'], [['Balance d’avant en arrière, buste immobile.', 'Swing front to back, torso still.']], 1, 1],
+  ['catcow', ['Dos rond, dos creux', 'Cat-cow'], ['lowerback', 'abs'], [['À quatre pattes, enroule puis creuse, au rythme du souffle.', 'On all fours, round then arch, with your breath.']], 1, 0],
+  ['greatest', ['Fente avec rotation', 'Lunge with rotation'], ['quads', 'adductors', 'obliques'], [['Grande fente, une main au sol, ouvre l’autre bras vers le ciel.', 'Long lunge, one hand down, open the other arm to the sky.']], 1, 1],
+  ['deepsquat', ['Squat profond tenu', 'Deep squat hold'], ['adductors', 'glutes', 'calves'], [['Talons au sol, coudes contre les genoux, dos long.', 'Heels down, elbows against the knees, long back.']], 1, 0],
+  ['inchworm', ['Chenille', 'Inchworm'], ['hamstrings', 'shoulders', 'abs'], [['Mains au sol, avance jusqu’à la planche, puis reviens.', 'Hands down, walk out to a plank, then back.']], 1, 0]
+].map(([id, n, p, [cue], dyn, side]) => ({ id, n, p, s: [], eq: [], lvl: 1, comp: 0, u: 's', cue, dyn, side, k: 'flex' }));
+EXOS.push(...PLYO, ...FLEX);
+const isFlex = id => EXO[id].k === 'flex';
 const EXO = Object.fromEntries(EXOS.map(e => [e.id, e]));

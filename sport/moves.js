@@ -7,8 +7,8 @@
        c: 1 = dans le repère du buste ;  e: vers où pointe le coude ou le genou ;  d: direction de la main
        f: [inclinaison, ouverture] du pied, ou 'leg' pour suivre le tibia ;  up: haussement d'épaule */
 'use strict';
-/* dx : écart des épaules et des bras par rapport à la carrure de référence, en cm ; flank : demi-largeur du buste à sept hauteurs, pour séparer bras et tronc */
-const Rig = (dx = 0, flank = [21, 16, 13.8, 14.2, 17.4, 17.4, 17]) => {
+/* dx, kx : écart des épaules et des genoux par rapport à la carrure de référence, en cm ; hang : bras plus écartés au repos */
+const Rig = ({ dx = 0, kx = 0, hang = 0 } = {}) => {
   /* ---------- Calcul ---------- */
   const RAD = Math.PI / 180, add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const len = a => Math.hypot(a[0], a[1], a[2]), unit = a => mul(a, 1 / (len(a) || 1)), cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], flip = (a, i) => i ? [-a[0], a[1], a[2]] : a;
@@ -22,18 +22,18 @@ const Rig = (dx = 0, flank = [21, 16, 13.8, 14.2, 17.4, 17.4, 17]) => {
 
   /* ---------- Squelette au repos ---------- */
   const PEL = [0, 93, -0.6], LUM = [0, 104, -1.5], CHE = [0, 118, -1.5], NEC = [0, 150, -1.2];
-  const SH = [18.6 + dx, 143.5, -1.5], EL = [27.2 + dx, 117.5, -2.2], WR = [34.2 + dx, 93.5, 1.2], HA = [37.6 + dx, 80, 3], HIP = [9.2, 90, 0], KN = [10.8, 49.5, 0.8], AN = [11.6, 9, -2];
+  const SH = [18.6 + dx, 143.5, -1.5], EL = [27.2 + dx, 117.5, -2.2], WR = [34.2 + dx, 93.5, 1.2], HA = [37.6 + dx, 80, 3], HIP = [9.2, 90, 0], KN = [10.8 + kx, 49.5, 0.8], AN = [11.6 + kx * 1.5, 9, -2];
   const ARM = { j: [SH, EL, WR], l: [len(sub(EL, SH)), len(sub(WR, EL))], bend: [0, 0, 1], grip: 7.5 }, LEG = { j: [HIP, KN, AN], l: [len(sub(KN, HIP)), len(sub(AN, KN))], bend: [0, 0, -1], grip: 0 };
   const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
   /* attache chaque point de la surface aux os voisins : 4 os au plus, puis adoucissement de proche en proche */
-  function bind(P, I) {
+  /* limb : pour chaque point, positif s'il est plus près du bras que du tronc */
+  function bind(P, I, limb) {
     const n = P.length / 3; let W = new Float32Array(n * 16);
-    const seg = (p, a, b) => { const d = sub(b, a), t = Math.max(0, Math.min(1, dot(sub(p, a), d) / dot(d, d))); return len(sub(p, add(a, mul(d, t)))); }, fd = unit(sub(WR, EL)), sd = unit(sub(AN, KN));
-    const side = [86, 92, 102, 115, 127, 136, 146].map((y, k) => [y, flank[k]]), edge = y => { for (let k = 1; k < side.length; k++) if (y < side[k][0]) { const [a, b] = [side[k - 1], side[k]]; return a[1] + (b[1] - a[1]) * Math.max(0, (y - a[0]) / (b[0] - a[0])); } return flank[6]; };
+    const fd = unit(sub(WR, EL)), sd = unit(sub(AN, KN));
     for (let i = 0; i < n; i++) {
       const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], s = x >= 0 ? 0 : 1, p = [Math.abs(x), y, z], o = i * 16;
-      const dArm = Math.min(seg(p, SH, EL), seg(p, EL, WR), seg(p, WR, HA)) - 4.6, arm = smooth(-3, 3, p[0] - edge(y) - dArm), rest = 1 - arm;
+      const band = 0.7 + 2.3 * smooth(124, 138, y), arm = smooth(-band, band, limb[i]), rest = 1 - arm;
       const fa = smooth(-3.5, 3.5, dot(sub(p, EL), fd)), ha = smooth(-2.5, 2.5, dot(sub(p, WR), fd));
       W[o + 4 + s] = arm * (1 - fa); W[o + 6 + s] = arm * fa * (1 - ha); W[o + 8 + s] = arm * fa * ha;
       const leg = smooth(-7, 7, 88 - y + 0.5 * z + 0.2 * (p[0] - 9)), right = smooth(-1.5, 1.5, x), sh = smooth(-5, 5, dot(sub(p, KN), sd)), ft = smooth(13, 7, y);
@@ -102,7 +102,7 @@ const Rig = (dx = 0, flank = [21, 16, 13.8, 14.2, 17.4, 17.4, 17]) => {
 
   /* ---------- Poses ---------- */
   const L = (a, b, t) => a + (b - a) * t, sag = (d, x = 0.06) => [x, -Math.cos(d * RAD), Math.sin(d * RAD)];   /* 0 : vers le bas, 90 : devant, 180 : en haut */
-  const HANG = { a: [[0.2, -1, 0.02], [0.1, -1, 0.12]] }, FEET = { g: [12, 9, -2], e: [0.15, 0, 1], f: [0, 10] };
+  const HANG = { a: [[0.2 + hang, -1, 0.02], [0.1 + hang * 0.6, -1, 0.12]] }, FEET = { g: [12 + kx * 1.4, 9, -2], e: [0.15, 0, 1], f: [0, 10] };
   const stand = o => Object.assign({ p: [0, 92.4, -0.6], r: [0, 0, 0], s: [0, 0, 0], n: 0, A: HANG, F: FEET }, o);
   const squat = (t, o = {}) => { const w = o.w || 14, out = o.out || 0.45, y = L(92, o.low || 50, t); return stand(Object.assign({ p: [0, y, L(-0.6, o.back || -21, t)], r: [L(0, o.lean ?? 27, t), 0, 0], s: [L(0, 8, t), 0, 0], n: L(0, -22, t), F: { g: [w, 9, -2], e: [out, 0, 1], f: [0, o.toe || 18] } }, o.up || {})); };
   const hinge = (t, o = {}) => stand(Object.assign({ p: [0, L(92, o.low || 84, t), L(-0.6, o.back || -25, t)], r: [L(0, o.lean || 60, t), 0, 0], s: [L(0, 6, t), 0, 0], n: L(0, -28, t) }, o.up || {}));
@@ -119,11 +119,13 @@ const Rig = (dx = 0, flank = [21, 16, 13.8, 14.2, 17.4, 17.4, 17]) => {
   const pull = (t, w, o = {}) => ({ p: [0, L(97, 136, t), L(0, -9, t)], r: [L(0, -8, t), 0, 0], s: [L(0, -10, t), 0, 0], n: L(0, 4, t), A: { g: [w, 208, 0], e: o.e || [1, -0.4, 0.1] }, F: { o: [1, -74, -20], e: [0.1, 0, 1], f: [40, 2] } });
 
   const TXT = {
-    down: ['Descends', 'Lower'], push: ['Pousse', 'Push'], pull: ['Tire', 'Pull'], up: ['Monte', 'Lift'], back: ['Freine le retour', 'Control the return'], open: ['Ouvre', 'Open'], close: ['Referme', 'Close'], hold: ['Tiens', 'Hold'], walk: ['Marche', 'Walk'], turn: ['Tourne', 'Turn'], curl: ['Enroule', 'Curl up'], squeeze: ['Serre', 'Squeeze'], raise: ['Lève', 'Raise'], hop: ['Rebondis', 'Hop']
+    down: ['Descends', 'Lower'], push: ['Pousse', 'Push'], pull: ['Tire', 'Pull'], up: ['Monte', 'Lift'], back: ['Freine le retour', 'Control the return'], open: ['Ouvre', 'Open'], close: ['Referme', 'Close'], hold: ['Tiens', 'Hold'], walk: ['Marche', 'Walk'], turn: ['Tourne', 'Turn'], curl: ['Enroule', 'Curl up'], squeeze: ['Serre', 'Squeeze'], raise: ['Lève', 'Raise'], hop: ['Rebondis', 'Hop'],
+    load: ['Prends ton élan', 'Load up'], jump: ['Saute', 'Jump'], land: ['Amortis', 'Absorb'], freeze: ['Fige-toi', 'Freeze'], throw: ['Lance', 'Throw'], slam: ['Claque', 'Slam'], run: ['Enchaîne', 'Keep going'], breathe: ['Respire, relâche', 'Breathe, let go'], swing: ['Balance', 'Swing'], round: ['Enroule', 'Round'], arch: ['Creuse', 'Arch'], reach: ['Avance', 'Walk out'], burst: ['Explose', 'Explode']
   };
   const NO = {
     push: ['Bassin qui s’affaisse, coudes grands ouverts.', 'Sagging hips, elbows flared wide.'], bench: ['Rebond sur la poitrine, fessiers décollés du banc.', 'Bouncing off the chest, hips leaving the bench.'], floor: ['Coudes qui tapent le sol, poignets cassés en arrière.', 'Elbows hitting the floor, wrists bent back.'], fly: ['Bras tendus à bloc ou descente trop basse.', 'Locked arms or going too deep.'], press: ['Dos qui se cambre pour finir la rep.', 'Arching the back to finish the rep.'], raise: ['Élan du buste, épaules qui montent aux oreilles.', 'Swinging the torso, shrugging up to the ears.'],
-    pull: ['Balancier, descente lâchée.', 'Swinging, dropping on the way down.'], row: ['Dos rond, buste qui se relève à chaque rep.', 'Rounded back, torso rising on each rep.'], curl: ['Coudes qui avancent, dos qui balance.', 'Elbows drifting forward, swinging back.'], tri: ['Coudes qui s’écartent.', 'Elbows drifting apart.'], core: ['Tirer sur la nuque, bas du dos qui se creuse.', 'Pulling on the neck, lower back arching.'], plank: ['Bassin trop haut ou qui s’affaisse, souffle bloqué.', 'Hips too high or sagging, holding your breath.'], hinge: ['Dos rond, plier les genoux au lieu de reculer les hanches.', 'Rounded back, bending the knees instead of pushing the hips back.'], squat: ['Talons qui décollent, genoux qui rentrent.', 'Heels lifting, knees caving in.'], lunge: ['Genou avant qui rentre, pas trop court.', 'Front knee caving in, step too short.'], glute: ['Cambrer le bas du dos en haut.', 'Arching the lower back at the top.'], calf: ['Rebondir en bas, amplitude réduite.', 'Bouncing at the bottom, short range.'], carry: ['Épaules qui montent, buste qui penche.', 'Shoulders creeping up, torso leaning.'], machine: ['Verrouiller brutalement l’articulation.', 'Slamming the joint into lockout.'], ext: ['Monter trop haut et casser le bas du dos.', 'Coming up too high and crunching the lower back.'], rot: ['Tourner les bras sans le buste.', 'Turning the arms without the torso.']
+    pull: ['Balancier, descente lâchée.', 'Swinging, dropping on the way down.'], row: ['Dos rond, buste qui se relève à chaque rep.', 'Rounded back, torso rising on each rep.'], curl: ['Coudes qui avancent, dos qui balance.', 'Elbows drifting forward, swinging back.'], tri: ['Coudes qui s’écartent.', 'Elbows drifting apart.'], core: ['Tirer sur la nuque, bas du dos qui se creuse.', 'Pulling on the neck, lower back arching.'], plank: ['Bassin trop haut ou qui s’affaisse, souffle bloqué.', 'Hips too high or sagging, holding your breath.'], hinge: ['Dos rond, plier les genoux au lieu de reculer les hanches.', 'Rounded back, bending the knees instead of pushing the hips back.'], squat: ['Talons qui décollent, genoux qui rentrent.', 'Heels lifting, knees caving in.'], lunge: ['Genou avant qui rentre, pas trop court.', 'Front knee caving in, step too short.'], glute: ['Cambrer le bas du dos en haut.', 'Arching the lower back at the top.'], calf: ['Rebondir en bas, amplitude réduite.', 'Bouncing at the bottom, short range.'], carry: ['Épaules qui montent, buste qui penche.', 'Shoulders creeping up, torso leaning.'], machine: ['Verrouiller brutalement l’articulation.', 'Slamming the joint into lockout.'], ext: ['Monter trop haut et casser le bas du dos.', 'Coming up too high and crunching the lower back.'], rot: ['Tourner les bras sans le buste.', 'Turning the arms without the torso.'],
+    jump: ['Genoux qui rentrent à la réception, atterrissage bruyant ou jambes raides.', 'Knees caving in on landing, loud or stiff-legged landings.'], bounce: ['Talons qui s’écrasent, genoux trop pliés.', 'Heels crashing down, knees bending too much.'], throw: ['Lancer avec les bras seuls, dos qui se cambre.', 'Throwing with the arms only, lower back arching.'], stretch: ['Forcer, donner des à-coups ou bloquer sa respiration.', 'Forcing it, bouncing or holding your breath.'], mobile: ['Aller trop vite ou chercher l’amplitude maximale dès le début.', 'Going too fast or chasing full range from the start.']
   };
   /* v : vue [angle, hauteur, cadrage] ; w : nom des 2 temps ; con : 1 si le premier temps est l'effort ; no : erreur courante ; f(t) : pose ; g : matériel ; loop : mouvement continu */
   const def = (v, w, con, no, f, g, o) => Object.assign({ v, w: w.map(k => TXT[k]), con, no: NO[no], f, g: g || (() => []) }, o);
@@ -201,19 +203,101 @@ const Rig = (dx = 0, flank = [21, 16, 13.8, 14.2, 17.4, 17.4, 17]) => {
     calfraise: def([1, 84, 1.02], UD, 1, 'calf', t => calf(t, HANG), G.block([0, 4, 14], [50, 8, 20])), dbcalf: def([1, 84, 1.02], UD, 1, 'calf', t => calf(t, HANG), both(G.block([0, 4, 14], [50, 8, 20]), G.dbs(Z))), barcalf: def([0.9, 88, 0.98], UD, 1, 'calf', t => calf(t, { o: [13, 4, -7], c: 1, e: [0.3, -1, -0.5] }), both(G.block([0, 4, 14], [50, 8, 20]), G.bar())), calfmachine: def([0.9, 88, 1], UD, 1, 'calf', t => calf(t, { o: [4, 2, 16], c: 1, e: [0.5, -1, 0.2] }), both(G.block([0, 4, 14], [50, 8, 20]), J => J.sh.map(s => box(add(s, [0, 10, 2]), [13, 7, 26], 0, 1)))),
     jumprope: def([0.4, 92, 0.96], ['hop'], 1, 'calf', t => { const h = Math.max(0, Math.sin(t * Math.PI * 2)) * 8; return stand({ p: [0, 89 + h, 0], A: { a: [[0.32, -1, 0.05], [0.8, -0.45, 0.6]] }, F: { g: [8, 12 + h, -2], e: [0.1, 0, 1], f: [L(16, 34, h / 8), 4] } }); }, (J, t) => { const a = t * Math.PI * 2 + Math.PI / 2, n = 14, c = J.hand.map(h => h), p = k => { const q = k / n, x = L(c[0][0], c[1][0], q), b = Math.sin(q * Math.PI), r = 92 * Math.pow(b, 0.6); return [x * (1 + b * 0.35), c[0][1] + Math.sin(a) * r * (Math.sin(a) < 0 ? 1.0 : 1.05), c[0][2] - Math.cos(a) * r]; }; return Array.from({ length: n }, (_, k) => cyl(p(k), p(k + 1), 0.6, 1)); }, { loop: 0.75 })
   };
+  Object.assign(MOVES, jumps(), stretches());
+
+  /* ---------- Sauts et lancers ----------
+     Un cycle complet tient dans t, de 0 à 1 : élan, impulsion, vol, réception, retour. at : moment où commence le deuxième temps affiché */
+  function jumps() {
+    const ez = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); }, cl = v => Math.max(0, Math.min(1, v));
+    /* valeur entre des repères [temps, valeur] ; valeur : nombre ou liste */
+    const key = (t, l) => { let i = 1; while (i < l.length - 1 && t > l[i][0]) i++; const [a, u] = l[i - 1], [b, v] = l[i], k = ez((t - a) / (b - a)); return Array.isArray(u) ? u.map((x, q) => L(x, v[q], k)) : L(u, v, k); };
+    const arc = (t, a, b, h) => t > a && t < b ? 4 * h * (t - a) / (b - a) * (1 - (t - a) / (b - a)) : 0;
+    const BACK = [[0.28, -0.72, -0.64], [0.12, -0.8, -0.6]], UPW = [[0.3, 0.92, 0.3], [0.05, 1, 0.12]], FRONT = [[0.3, -0.35, 0.9], [0.05, 0.1, 1]], arms = (A, B, k) => ({ a: A.map((v, i) => v.map((x, q) => L(x, B[i][q], k))) });
+    const leap = (t, o = {}) => {
+      const H = o.h || 26, c = key(t, [[0, 0], [0.3, 1], [0.42, 0], [0.7, 0.08], [0.82, 0.85], [1, 0]]), h = arc(t, 0.42, 0.7, H), fly = Math.sin(Math.PI * cl((t - 0.42) / 0.28)), k = fly * (o.tuck || 0), P = squat(c, { low: o.low || 60, lean: o.lean || 34, back: -19 });
+      P.p = [0, P.p[1] + h, P.p[2]]; P.F = { g: [13, 9 + h + k * 46, -2 + k * 26], e: [0.3, 0.3 * k, 1], f: [34 * fly * (1 - k), 14] }; const up = key(t, [[0, 0.25], [0.3, 0], [0.46, 1], [0.66, 1], [0.82, 0.55], [1, 0.25]]);
+      P.A = up < 0.55 ? arms(BACK, FRONT, up / 0.55) : arms(FRONT, o.tuck ? FRONT : UPW, (up - 0.55) / 0.45); return P;
+    };
+    /* sol qui défile : le corps reste dans le cadre pendant les déplacements vers l'avant */
+    const track = f => (J, t) => { const z = f(t) * 70; return [-2, -1, 0, 1, 2].map(i => box([0, 0.6, i * 70 - z % 70], [46, 1.2, 2.5])); };
+    const J1 = { loop: 2.5, at: 0.7 }, LJ = ['load', 'land'], side = (k, a, b) => k > 0 ? a : b;
+    const runner = (t, o) => { const w = t * 2 * Math.PI, leg = q => { const s = Math.sin(w + q * Math.PI), u = Math.max(0, s), d = Math.max(0, -s); return { a: [[0.04, L(-1, o.up, u), L(0.02, 1, u) - d * o.push], [0.01, -1 + 0.25 * d, L(-0.05, -0.18, u) - d * o.push * 1.4]], f: [30 * d + 8 * u, 4] }; }, arm = q => { const s = Math.sin(w + q * Math.PI); return { a: [[0.16, -0.95, -0.75 * s], [-0.08, 0.1 + 0.5 * Math.max(0, -s), 1 - 0.4 * Math.max(0, s)]] }; }; return stand({ p: [0, 90 + Math.abs(Math.cos(w)) * -2 + Math.abs(Math.sin(w)) * o.h, 0], r: [o.lean, -5 * Math.sin(w), 0], s: [0, 8 * Math.sin(w), 0], n: -3, F: [leg(0), leg(1)], A: [arm(0), arm(1)] }); };
+    const clap = (t, hands, lift) => { const d = key(t, [[0, 0], [0.45, 1], [0.56, 0], [0.78, 0], [1, 0]]), u = arc(t, 0.56, 0.8, lift); return push(d, { hands: hands + u }); };
+    const throwBall = f => (J, t) => [ball(f(J, t), 10, 1)], mid = J => mul(add(J.hand[0], J.hand[1]), 0.5);
+    return {
+      snapdown: def([0.85, 84, 1], ['up', 'freeze'], 1, 'jump', t => { const c = key(t, [[0, 0], [0.36, 0], [0.44, 0.9], [0.84, 0.9], [1, 0]]), r = key(t, [[0, 0], [0.3, 1], [0.36, 1], [0.42, 0], [1, 0]]), P = squat(c, { low: 60, lean: 34, back: -19 }); P.p[1] += r * 7; P.F = { g: [13, 9 + r * 7, -2 + r * 3], e: [0.3, 0, 1], f: [30 * r, 14] }; P.A = arms(r > 0 || c < 0.05 ? HANG.a : BACK, r > 0 ? UPW : BACK, r > 0 ? r : c); return P; }, null, { loop: 3, at: 0.4 }),
+      pogo: def([0.5, 92, 1], ['hop'], 1, 'bounce', t => { const h = Math.max(0, Math.sin(t * Math.PI * 2)) * 11; return stand({ p: [0, 89 + h, 0], A: { a: [[0.42, -0.86, 0.1], [0.1, -0.4, 0.9]] }, F: { g: [8, 12 + h, -2], e: [0.1, 0, 1], f: [L(14, 34, h / 11), 4] } }); }, null, { loop: 0.62 }),
+      squatjump: def([0.75, 96, 0.9], LJ, 1, 'jump', t => leap(t), null, J1),
+      tuckjump: def([0.95, 100, 0.9], LJ, 1, 'jump', t => leap(t, { h: 34, tuck: 1 }), null, J1),
+      broadjump: def([1.15, 88, 0.92], LJ, 1, 'jump', t => { const P = leap(t, { h: 20, lean: 42 }), f = Math.sin(Math.PI * cl((t - 0.42) / 0.28)), q = cl((t - 0.42) / 0.28); P.r = [P.r[0] + 16 * f, 0, 0]; P.F.g = [13, P.F.g[1] + 6 * f, -2 + (q < 0.5 ? -26 : 26) * f * Math.abs(2 * q - 1) * 1.3]; return P; }, track(t => ez((t - 0.4) / 0.32)), J1),
+      skater: def([0.2, 80, 0.92], ['jump', 'land'], 1, 'jump', t => { const s = t < 0.5 ? 1 : -1, q = (t * 2) % 1, g = ez(q / 0.42), x = s * L(-30, 30, g), h = arc(q, 0.02, 0.42, 13), low = L(78, 70, Math.sin(Math.PI * cl((q - 0.36) / 0.5))), on = { abs: 1, g: [x + s * 3, 9 + h, 0], e: [s * 0.2, 0, 1], f: [14 * (h / 13), 4] }, off = { abs: 1, g: [x - s * L(6, 26, g), 22 + h, -26], e: [-s * 0.3, -0.4, 1], f: [44, 4] }, sw = s * (2 * g - 1), arm = k => ({ a: [[0.35, -0.85, 0.55 * k * sw], [-0.35 * Math.max(0, k * sw), -0.3, 0.8 * k * sw + 0.3]] }); return { p: [x * 0.93, low + h, -8], r: [26, s * 8, -s * 5], s: [8, -s * 12, 0], n: -18, A: [arm(-1), arm(1)], F: s > 0 ? [on, off] : [off, on] }; }, () => [box([33, 0.6, 0], [3, 1.2, 44]), box([-33, 0.6, 0], [3, 1.2, 44])], { loop: 2.4 }),
+      lateralhop: def([0.2, 88, 0.96], ['hop'], 1, 'bounce', t => { const w = t * 2 * Math.PI, x = 15 * Math.cos(w), h = Math.abs(Math.sin(w)) * 12, f = d => ({ abs: 1, g: [x + d, 12 + h, -2], e: [0, 0, 1], f: [L(12, 32, h / 12), 2] }); return stand({ p: [x * 0.55, 85 + h * 0.8, -5], r: [12, 0, 0], n: -6, A: { a: [[0.5, -0.8, 0.1], [0.1, -0.2, 0.95]] }, F: [f(6), f(-6)] }); }, () => [box([0, 1.5, 0], [2.5, 3, 60], 0, 1)], { loop: 0.85 }),
+      highknees: def([0.95, 92, 0.98], ['run'], 1, 'bounce', t => runner(t, { up: 0.05, push: 0, h: 3, lean: 2 }), null, { loop: 0.72 }),
+      bound: def([1.15, 92, 0.94], ['run'], 1, 'jump', t => runner(t, { up: -0.12, push: 0.62, h: 15, lean: 9 }), track(t => t), { loop: 1.15 }),
+      jumplunge: def([1.05, 84, 0.94], ['jump', 'land'], 1, 'lunge', t => { const s = t < 0.5 ? 1 : -1, q = (t * 2) % 1, g = ez((q - 0.22) / 0.4), h = arc(q, 0.2, 0.64, 20), y = key(q, [[0, 56], [0.2, 80], [0.42, 90], [0.64, 76], [1, 56]]), foot = k => { const f = k * s > 0 ? 1 - g : g; return { g: [10, L(17, 9, f) + h, L(-42, 34, f)], e: [0.1, 0, 1], f: [L(46, 4, f) + 20 * (h / 20) * f, 3] }; }, arm = k => { const f = k * s > 0 ? g : 1 - g; return { a: [[0.2, -0.9, L(-0.55, 0.5, f)], [0, L(-0.5, 0.35, f), L(0.4, 1, f)]] }; }; return { p: [0, y + h, -3], r: [8, 0, 0], s: [0, 0, 0], n: 0, A: [arm(1), arm(-1)], F: [foot(1), foot(-1)] }; }, null, { loop: 2.6 }),
+      singlehop: def([0.7, 92, 0.98], ['hop'], 1, 'jump', t => { const h = Math.max(0, Math.sin(t * Math.PI * 2)) * 12; return stand({ p: [3, 86 + h, -3], r: [7, 0, 0], A: { a: [[0.5, -0.8, 0.1], [0.1, -0.25, 0.95]] }, F: [{ g: [6, 12 + h, -2], e: [0.1, 0, 1], f: [L(10, 34, h / 12), 4] }, { a: [[0.04, -0.94, 0.34], [0, -0.25, -0.97]], f: 'leg' }] }); }, null, { loop: 0.8 }),
+      boxjump: def([1.05, 100, 0.86], ['jump', 'down'], 1, 'jump', t => {
+        const c = key(t, [[0, 0], [0.18, 1], [0.27, 0.05], [0.42, 0.6], [0.56, 0], [1, 0]]), f = (a, b) => key(t, [[0, [9, -36]], [0.27, [9, -36]], [0.33, [58, -14]], [0.42, [53, 28]], [a, [53, 28]], [(a + b) / 2, [44, -20]], [b, [9, -36]], [1.01, [9, -36]]]), A = f(0.64, 0.8), B = f(0.8, 0.96), py = key(t, [[0, 92], [0.18, 62], [0.28, 96], [0.36, 124], [0.42, 112], [0.56, 136], [0.66, 130], [0.8, 92], [0.96, 92], [1.01, 92]]), pz = key(t, [[0, -36], [0.18, -52], [0.28, -34], [0.42, 12], [0.56, 27], [0.66, 14], [0.8, -24], [0.96, -36], [1.01, -36]]), up = key(t, [[0, 0.4], [0.18, 0], [0.3, 1], [0.42, 0.6], [0.6, 0.4], [1, 0.4]]), leg = v => ({ g: [12, v[0], v[1]], e: [0.2, 0.2, 1], f: [t > 0.27 && t < 0.4 ? 18 : 0, 8] });
+        return { p: [0, py, pz], r: [L(2, 34, c), 0, 0], s: [0, 0, 0], n: L(0, -20, c), A: up < 0.55 ? arms(BACK, FRONT, up / 0.55) : arms(FRONT, UPW, (up - 0.55) / 0.45), F: [leg(A), leg(B)] };
+      }, G.block([0, 22, 30], [62, 44, 46]), { loop: 4.2, at: 0.6 }),
+      depthjump: def([1.05, 100, 0.86], ['down', 'jump'], 1, 'jump', t => {
+        const hop = arc(t, 0.32, 0.6, 34), f = (a, b, lead) => key(t, [[0, [53, -34]], [lead, [53, -34]], [0.16, [44, -6]], [0.23, [9, 22]], [a, [9, 22]], [(a + b) / 2, [60, -16]], [b, [53, -34]], [1.01, [53, -34]]]), A = f(0.74, 0.86, 0.04), B = f(0.86, 0.97, 0.08), c = key(t, [[0, 0], [0.22, 0.1], [0.28, 0.55], [0.33, 0], [0.6, 0.1], [0.67, 0.8], [0.76, 0], [1, 0]]), py = key(t, [[0, 136], [0.1, 130], [0.22, 90], [0.28, 72], [0.33, 92], [0.6, 88], [0.67, 64], [0.76, 92], [0.86, 108], [0.96, 136], [1.01, 136]]), pz = key(t, [[0, -35], [0.22, 14], [0.28, 6], [0.33, 21], [0.6, 21], [0.67, 5], [0.76, 16], [0.96, -35], [1.01, -35]]), up = key(t, [[0, 0.3], [0.26, 0], [0.36, 1], [0.54, 1], [0.67, 0.5], [0.8, 0.3], [1, 0.3]]), leg = v => ({ g: [12, v[0] + hop, v[1]], e: [0.2, 0.2, 1], f: [hop ? 32 * Math.min(1, hop / 12) : 0, 8] });
+        return { p: [0, py + hop, pz], r: [L(2, 34, c), 0, 0], s: [0, 0, 0], n: L(0, -20, c), A: up < 0.55 ? arms(BACK, FRONT, up / 0.55) : arms(FRONT, UPW, (up - 0.55) / 0.45), F: [leg(A), leg(B)] };
+      }, G.block([0, 22, -38], [62, 44, 40]), { loop: 4.2, at: 0.27 }),
+      incplyopush: def([1.15, 66, 1.05], ['down', 'burst'], 0, 'push', t => clap(t, 45, 12), G.block([0, 21, 48], [70, 42, 22]), { loop: 2.6, at: 0.45 }),
+      plyopush: def(SIDE, ['down', 'burst'], 0, 'push', t => clap(t, 3, 14), null, { loop: 2.6, at: 0.45 }),
+      burpee: def([1.12, 88, 0.86], ['down', 'jump'], 1, 'plank', t => {
+        const b = push(0), hz = b.A.g[2], S0 = [0, 92.4, 18], C0 = [0, 44, 6], pk = key(t, [[0, [...S0, 0]], [0.18, [...C0, 66]], [0.3, [...b.p, b.r[0]]], [0.42, [...b.p, b.r[0]]], [0.54, [...C0, 66]], [0.66, [...S0, 0]], [1, [...S0, 0]]]), h = arc(t, 0.67, 0.88, 24), ft = key(t, [[0, [9, 20, 0]], [0.18, [13, 18, 22]], [0.3, [17, -78, b.r[0]]], [0.42, [17, -78, b.r[0]]], [0.54, [13, 18, 22]], [0.64, [9, 20, 0]], [1, [9, 20, 0]]]), hd = key(t, [[0, [24, 86, 24]], [0.18, [22, 3, hz]], [0.54, [22, 3, hz]], [0.68, [22, 206, 26]], [0.84, [22, 206, 26]], [1, [24, 86, 24]]]), d = key(t, [[0, [0.05, -1, 0.2]], [0.18, [0, 0, 1]], [0.54, [0, 0, 1]], [0.68, [0, 1, 0.1]], [0.84, [0, 1, 0.1]], [1, [0.05, -1, 0.2]]]);
+        return { p: [0, pk[1] + h, pk[2]], r: [pk[3], 0, 0], s: [t > 0.1 && t < 0.6 ? 2 : 0, 0, 0], n: -0.22 * pk[3], A: { g: [hd[0], hd[1] + h, hd[2]], d, e: [0.8, 0.1, -0.8] }, F: { g: [10, ft[0] + h, ft[1]], e: [0.15, 0.1, 1], f: [ft[2] + 30 * Math.min(1, h / 10), 6] } };
+      }, null, { loop: 4, at: 0.5 }),
+      mountain: def([1.1, 50, 1.1], ['run'], 1, 'plank', t => { const b = push(0), w = t * 2 * Math.PI, f = k => { const u = ez(0.5 + 0.5 * Math.sin(w + k * Math.PI)); return { g: [9, L(17, 24, u), L(-78, -8, u)], e: [0.15, L(-0.8, -0.2, u), 1], f: [L(75, 50, u), 2] }; }; b.p = [0, b.p[1] + 3, b.p[2]]; b.F = [f(0), f(1)]; return b; }, null, { loop: 0.95 }),
+      medslam: def([0.9, 96, 0.88], ['reach', 'slam'], 1, 'throw', t => { const c = key(t, [[0, 1], [0.12, 1], [0.48, 0], [0.56, 0], [0.68, 1], [1.01, 1]]), y = key(t, [[0, 18], [0.12, 18], [0.48, 206], [0.56, 208], [0.68, 18], [1.01, 18]]), z = key(t, [[0, 44], [0.12, 44], [0.3, 54], [0.48, 4], [0.56, 2], [0.62, 50], [0.68, 44], [1.01, 44]]), P = squat(c, { low: 56, lean: 58, back: -26 }); P.A = { g: [9, y, z], e: [1, -0.2, -0.2] }; P.s = [L(-8, 22, c), 0, 0]; return P; }, throwBall(J => mid(J)), { loop: 2.8, at: 0.54 }),
+      medchest: def([1.1, 98, 0.9], ['load', 'throw'], 1, 'throw', t => { const e = key(t, [[0, 0], [0.34, 0], [0.42, 1], [0.6, 1], [0.8, 0], [1.01, 0]]); return stand({ p: [0, 88, -14 + 5 * e], r: [L(2, 9, e), 0, 0], A: { g: [10, L(126, 130, e), L(14, 48, e)], e: [1, -0.5, -0.2] }, F: [{ g: [11, 9, 10], e: [0.15, 0, 1], f: [0, 6] }, { g: [11, 9, -32], e: [0.2, 0, 1], f: [8, 14] }] }); }, both((J, t) => { const w = key(t, [[0, 0], [0.42, 0], [0.43, 0.06], [0.53, 1], [0.66, 0], [1.01, 0]]), m = mid(J); return [ball([0, L(m[1], 134, w), L(m[2] + 8, 92, w)], 10, 1)]; }, G.wall(104)), { loop: 2.4, at: 0.36 }),
+      medtwist: def([0.35, 94, 0.94], ['load', 'throw'], 1, 'throw', t => { const k = key(t, [[0, -1], [0.3, -1], [0.44, 1], [0.6, 1], [1.01, -1]]); return stand({ p: [4 * k, 85, -6], r: [9, 24 * k, 0], s: [5, 30 * k, 0], ny: -10 * k, A: [{ o: [L(-14, -8, (k + 1) / 2), -22, L(34, 48, (k + 1) / 2)], c: 1, e: [0.8, -0.8, 0] }, { o: [L(-8, -14, (k + 1) / 2), -22, L(48, 34, (k + 1) / 2)], c: 1, e: [0.8, -0.8, 0] }], F: { g: [20, 9, -2], e: [0.35, 0, 1], f: [0, 18] } }); }, throwBall(J => mid(J)), { loop: 2.4, at: 0.3 })
+    };
+  }
+
+  /* ---------- Étirements et mobilité ---------- */
+  function stretches() {
+    const hold = { hold: 1 }, B = ['breathe'], H = (v, f, g) => def(v, B, 1, 'stretch', f, g, hold), sh = a => Math.sin(a * 2 * Math.PI), KNEEL = { a: [[0.04, -1, 0], [0, -0.04, -1]], f: [166, 2] }, mat = (z0 = -60, z1 = 60) => () => [box([0, 0.8, (z0 + z1) / 2], [62, 1.6, z1 - z0])];
+    return {
+      quadstretch: H([1.2, 92, 1.02], t => stand({ p: [-3, 92, -0.6], r: [L(0, -3, t), 0, 0], A: [{ g: [12, 79, -27], e: [0.5, 0, -1] }, { a: [[0.75, -0.2, 0.6], [0.5, 0, 0.85]] }], F: [{ a: [[-0.02, -1, L(0.02, -0.08, t)], [0, 0.8, -0.6]], f: 'leg' }, { g: [6, 9, -2], e: [0.05, 0, 1], f: [0, 4] }] })),
+      hipflex: H([1.15, 66, 1.08], t => ({ p: [0, L(47, 44, t), L(-4, 3, t)], r: [L(4, -2, t), 0, 0], s: [-2, 0, 0], n: 0, A: [{ g: [14, 58, 32], e: [1, -0.2, -0.3] }, { abs: 1, g: [2, 60, 33], e: [1, -0.2, -0.3] }], F: [{ g: [10, 9, 38], e: [0.1, 0.3, 1], f: [0, 4] }, { a: [[0.03, L(-0.9, -0.84, t), L(-0.42, -0.54, t)], [0, -0.04, -1]], f: [166, 2] }] }), mat()),
+      hamstretch: H([1.15, 84, 1.02], t => ({ p: [0, 82, -22], r: [L(40, 50, t), 0, 0], s: [4, 0, 0], n: -18, A: { g: [13, 66, 10], e: [0.9, 0.2, -0.6] }, F: [{ g: [10, 11, 34], e: [0.05, 0.1, 1], f: [-30, 4] }, { g: [10, 9, -16], e: [0.2, 0, 1], f: [0, 12] }] })),
+      seatedfold: H([1.15, 44, 1.14], t => ({ p: [0, 11, -34], r: [L(22, 30, t), 0, 0], s: [L(34, 44, t), 0, 0], n: -8, A: { g: [11, 17, L(34, 42, t)], e: [1, 0.2, 0] }, F: { a: [[0.04, -0.02, 1], [0.01, -0.04, 1]], f: 'leg' } }), mat(-60, 60)),
+      calfstretch: H([1.15, 88, 0.96], t => ({ p: [0, 82, L(-4, 0, t)], r: [14, 0, 0], s: [0, 0, 0], n: -8, A: { g: [17, 128, 54], d: [0, 1, 0.2], e: [0.6, -1, -0.2] }, F: [{ g: [9, 9, 24], e: [0.1, 0, 1], f: [0, 3] }, { g: [9, 9, -36], e: [0.05, 0, 1], f: [0, 3] }] }), G.wall(58)),
+      butterfly: H([0.45, 46, 1.16], t => ({ p: [0, 11, -16], r: [L(4, 12, t), 0, 0], s: [L(6, 14, t), 0, 0], n: -4, A: { g: [7, 15, 18], e: [1, 0.1, 0] }, F: { g: [5, 8, 18], e: [1, L(0.55, 0.3, t), 0.1], f: [-10, 40] } }), mat(-50, 50)),
+      figure4: H([1.0, 46, 1.14], t => onBack(10.5, 6, [0, 0, 0], { n: 8, A: [{ abs: 1, g: [2, 36, 12], e: [1, 0, -0.2] }, { abs: 1, g: [-19, 36, 12], e: [1, 0, -0.2] }], F: [{ a: [[0.62, 0.78, 0.1], [-1, L(0.1, 0.2, t), 0.12]], f: 'leg' }, { a: [[0.02, 1, L(0.3, 0.1, t)], [0, -0.12, 1]], f: 'leg' }] }), mat()),
+      lyingtwist: H([0.75, 46, 1.12], t => ({ p: [0, 14, 8], r: [-38, -90, 90], s: [0, 48, 0], n: 0, A: { a: [[1, -0.04, -0.12], [1, -0.05, 0]] }, F: [{ a: [[-0.9, 0.2, 0.36], [-0.1, -0.06, 1]], f: 'leg' }, { a: [[0.9, -0.02, 0.36], [0.1, 0, 1]], f: 'leg' }] }), mat()),
+      childpose: H([1.12, 40, 1.16], t => ({ p: [0, 26, -34], r: [L(78, 84, t), 0, 0], s: [L(30, 24, t), 0, 0], n: 4, A: { a: [[0.2, -0.2, 1], [0.02, -0.12, 1]] }, F: { a: [[0.22, -0.42, 0.92], [-0.06, -0.06, -1]], f: [166, 2] } }), mat(-76, 76)),
+      cobra: H([1.12, 46, 1.14], t => ({ p: [0, 11.5, -22], r: [82, 0, 0], s: [L(-38, -48, t), 0, 0], n: -14, A: { g: [22, 3, 26], d: [0, 0, 1], e: [0.3, 0.1, -1] }, F: { a: [[0.06, -0.06, -1], [0.02, -0.02, -1]], f: [160, 2] } }), mat(-104, 60)),
+      chestdoor: H([0.35, 106, 1.02], t => stand({ r: [0, L(-14, -26, t), 0], s: [0, L(-4, -8, t), 0], ny: -12, A: [{ a: [[0.96, 0.12, -0.3], [0.04, 1, -0.05]] }, HANG], F: [{ g: [10, 9, 12], e: [0.1, 0, 1], f: [0, 4] }, { g: [10, 9, -18], e: [0.1, 0, 1], f: [0, 8] }] }), J => [box([J.el[0][0] + 5, 85, J.el[0][2] - 6], [3, 170, 44])]),
+      shouldercross: H([0.3, 112, 1.1], t => stand({ A: [{ a: [[L(-0.45, -0.58, t), -0.06, 0.85], [-1, 0, 0.1]] }, { a: [[0.28, -0.42, 0.86], [-0.62, 0.8, 0.02]] }] })),
+      tristretch: H([0.5, 116, 1.04], t => stand({ s: [-2, 0, 0], A: [{ a: [[L(0.16, 0.04, t), 1, 0.06], [-0.34, -0.9, -0.42]] }, { a: [[0.4, 0.95, -0.05], [-0.95, 0.35, -0.2]] }] })),
+      sidebend: H([0.12, 100, 0.98], t => stand({ p: [4, 92, -0.6], s: [0, 0, L(20, 28, t)], nz: 6, A: [{ a: [[0.12, 1, 0.02], [-0.3, 0.95, 0]], c: 1 }, { a: HIPS }], F: { g: [17, 9, -2], e: [0.15, 0, 1], f: [0, 10] } })),
+      neckstretch: H([0.2, 122, 1.14], t => stand({ nz: L(18, 26, t), A: [HANG, { a: [[0.78, 0.6, 0.12], [-0.72, 0.68, 0]] }] })),
+      wriststretch: H([0.75, 112, 1.08], t => stand({ A: [{ a: [[0.02, -0.12, 1], [-0.06, -0.02, 1]] }, { abs: 1, g: [12, 138, L(58, 54, t)], e: [1, -0.6, -0.2] }] })),
+      armcircle: def([0.3, 100, 0.94], ['round'], 1, 'mobile', t => { const a = t * 2 * Math.PI, r = 0.42, d = [0.95, 0.05 + r * Math.sin(a), r * Math.cos(a)]; return stand({ A: { a: [d, d] } }); }, null, { loop: 1.9 }),
+      legswing: def([1.15, 90, 0.98], ['swing'], 1, 'mobile', t => { const a = 46 * sh(t) + 8; return stand({ p: [-3, 92, -0.6], r: [-3 * sh(t), 0, 0], A: [{ a: [[0.9, -0.2, -0.3 * sh(t)], [0.8, -0.1, 0.3]] }, { a: [[0.8, -0.3, 0.3], [0.7, -0.1, 0.6]] }], F: [{ a: [sag(a, 0.03), sag(a - 6 - 8 * Math.max(0, -sh(t)), 0)], f: 'leg' }, { g: [6, 9, -2], e: [0.05, 0, 1], f: [0, 4] }] }); }, null, { loop: 2 }),
+      catcow: def([1.12, 48, 1.14], ['round', 'arch'], 1, 'mobile', t => ({ p: [0, 51, -20], r: [L(88, 78, t), 0, 0], s: [L(-14, 26, t), 0, 0], n: L(-30, 26, t), A: { g: [17, 3, 30], d: [0, 0, 1], e: [0.6, 0, -1] }, F: KNEEL }), mat(-70, 50), { slow: 1.3 }),
+      greatest: def([0.95, 66, 1], ['open', 'close'], 1, 'mobile', t => ({ p: [0, 45, -4], r: [58, 0, 0], s: [6, L(0, -44, t), 0], n: -10, ny: L(0, -20, t), A: [{ a: [[L(0.3, 0.5, t), L(-0.95, 0.9, t), 0.1], [0.05, L(-0.6, 1, t), L(0.5, 0.05, t)]] }, { g: [15, 3, 28], d: [0, 0, 1], e: [0.6, 0, -1] }], F: [{ g: [13, 9, 34], e: [0.25, 0.5, 1], f: [0, 6] }, { g: [8, 17, -78], e: [0, -0.3, 1], f: [56, 2] }] }), mat(-90, 60), { slow: 1.2 }),
+      deepsquat: H([0.22, 66, 1.1], t => ({ p: [0, L(38, 35, t), -15], r: [16, 0, 0], s: [6, 0, 0], n: -10, A: { g: [4, 66, 26], e: [1, -0.5, -0.1] }, F: { g: [18, 9, -2], e: [0.75, 0.1, 1], f: [0, 28] } })),
+      inchworm: def([1.12, 60, 1.02], ['reach', 'back'], 1, 'mobile', t => { const b = push(0); return { p: [0, L(86, b.p[1], t) + 12 * Math.sin(Math.PI * t), L(-84, b.p[2], t)], r: [L(142, b.r[0], t), 0, 0], s: [L(16, 0, t), 0, 0], n: L(4, -14, t), A: { g: [L(17, 24, t), 3, L(-40, b.A.g[2], t)], d: [0, 0, 1], e: [0.8, 0.5, -0.6] }, F: { g: [8, L(11, 17, t), -78], e: [0, 0.2, 1], f: [L(10, b.r[0], t), 2] } }; }, null, { slow: 1.4 })
+    };
+  }
   function calf(t, A) { const y = L(9, 25, t); return stand({ p: [0, y + 83.4, 0], A, F: { g: [10, y, L(-4, 1, t)], e: [0.05, 0, 1], f: [L(-16, 38, t), 4] } }); }
 
   /* cadrage automatique : étendue du mouvement vue sous l'angle de la pose, en centimètres */
   function extent(d) {
     if (d.box) return d.box; let x0 = 1e3, x1 = -1e3, y0 = 0, y1 = 0; const c = Math.cos(d.v[0]), s = Math.sin(d.v[0]);
     const see = (p, r) => { const x = c * p[0] + s * p[2], k = 560 / (560 + s * p[0] - c * p[2]); x0 = Math.min(x0, x * k - r); x1 = Math.max(x1, x * k + r); y1 = Math.max(y1, p[1] * k + r); };
-    for (let i = 0; i <= 6; i++) { const t = i / 6, { J } = solve(d.f(t)); [...J.hand.map(p => [p, 15]), ...J.el.map(p => [p, 5]), ...J.knee.map(p => [p, 7]), ...J.foot.map(p => [p, 19]), [J.head, 12], [J.pel, 14]].forEach(q => see(...q)); d.g(J, t).forEach(g => { if (g.t === 0 && g.r > 4) { see(g.a, g.r); see(g.b, g.r); } else if (g.t === 2 && g.r > 4) see(g.c, g.r); }); }
+    for (let i = 0; i <= 14; i++) { const t = i / 14, { J } = solve(d.f(t)); [...J.hand.map(p => [p, 15]), ...J.el.map(p => [p, 5]), ...J.knee.map(p => [p, 7]), ...J.foot.map(p => [p, 19]), [J.head, 12], [J.pel, 14]].forEach(q => see(...q)); d.g(J, t).forEach(g => { if (g.t === 0 && g.r > 4) { see(g.a, g.r); see(g.b, g.r); } else if (g.t === 2 && g.r > 4) see(g.c, g.r); }); }
     return d.box = { x: (x0 + x1) / 2, w: (x1 - x0) / 2, y: (y0 + y1) / 2 - 2, h: (y1 - y0) / 2 + 6 };
   }
   /* avancement du mouvement à l'instant « s » : { t, k (temps en cours), e (effort, 0 à 1) } */
   function clockOf(d, s, still) {
     if (d.hold) return { t: still ? 0 : 0.5 + 0.5 * Math.sin(s * 1.6), k: 0, e: 0.85 };
-    if (d.loop) return { t: still ? 0.2 : (s / d.loop) % 1, k: 0, e: 0.85 };
+    if (d.loop) { const t = still ? 0.2 : (s / d.loop) % 1; return { t, k: d.at && t >= d.at ? 1 : 0, e: 0.85 }; }
     const slow = d.slow || 1, ecc = (d.fast ? 0.8 : 2.1) * slow, con = d.fast ? 0.6 : 1.15, a = d.con ? con : ecc, b = d.con ? ecc : con, rest = 0.4, T = a + b + rest * 2, x = s % T, ez = v => v * v * (3 - 2 * v);
     if (still) return { t: x < T / 2 ? 0 : 1, k: x < T / 2 ? 1 : 0, e: 0.8 };
     const t = x < a ? ez(x / a) : x < a + rest ? 1 : x < a + rest + b ? 1 - ez((x - a - rest) / b) : 0, k = x < a + rest * 0.6 ? 0 : x < T - rest * 0.4 ? 1 : 0; return { t, k, e: (k === 0) === !!d.con ? 1 : 0.6 };
@@ -243,7 +327,7 @@ const Rig = (dx = 0, flank = [21, 16, 13.8, 14.2, 17.4, 17.4, 17]) => {
       p: [side * 2.3 + k * (v.x || 0), 92.1 - 0.7 * tired + 0.15 * br + k * (v.y || 0), -0.6 - tired], r: [1 + 2 * tired, 3 * w3 - spin * 3, side * 2.4],
       s: [1.5 - 1.8 * br * (1 + tired * 0.6) + 11 * tired + gs[0] * k, -4 * w3 + 2 * w2 - spin * 7 + gs[1] * k, -side * 3.4 + gs[2] * k],
       n: 1.2 * br + 2.5 * w2 + 9 * tired + look[0] + k * (v.n || 0), ny: (9 * w3 + 7 * w2) * (1 - k) * (look[1] ? 0.3 : 1) - spin * 10 + look[1] + k * (v.ny || 0), nz: side * 1.6 + k * (v.nz || 0),
-      A: [arm(0), arm(1)], F: [{ g: [10.6, 9, 1.4], e: [0.16, 0, 1], f: [0, 9] }, { g: [11.6, 9, -3.6], e: [0.22, 0, 1], f: [0, 14] }]
+      A: [arm(0), arm(1)], F: [{ g: [10.6 + kx * 1.5, 9, 1.4], e: [0.16, 0, 1], f: [0, 9] }, { g: [11.6 + kx * 1.5, 9, -3.6], e: [0.22, 0, 1], f: [0, 14] }]
     };
   }
 
