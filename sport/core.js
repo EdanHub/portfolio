@@ -41,7 +41,7 @@ const blank = () => ({
   prof: { eq: [], places: {}, place: 'home', auto: true, lvl: 1, goal: 'muscle', min: 45, days: [1, 3, 5], hour: '18:30', sound: true, kg: 0, cm: 0, sex: '' },
   streak: { n: 0, best: 0, shields: 0, fuel: 0, eval: null },
   paused: false, sessions: [], plan: null, active: null, contracts: {}, badges: {}, notice: null,
-  goals: [], noGoal: {}, feel: null, pain: {}, light: null, rests: {}          /* objectifs, forme du jour, douleurs, semaine légère, repos */
+  goals: [], won: [], noGoal: {}, feel: null, pain: {}, light: null, rests: {}          /* objectifs, forme du jour, douleurs, semaine légère, repos */
 });
 let S = blank();
 /* renvoie false s'il n'y a rien à lire ; une sauvegarde illisible est gardée à part, jamais écrasée */
@@ -62,11 +62,11 @@ function adopt(d) {
   const isDay = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d), dated = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(x => isDay(x[0])));
   s.prof.kg = +s.prof.kg || 0; s.prof.cm = +s.prof.cm || 0; if (!['m', 'f'].includes(s.prof.sex)) s.prof.sex = '';
   s.out = Object.assign(blank().out, d.out); s.app = +s.app || 0;
-  s.goals = (Array.isArray(d.goals) ? d.goals : []).map(g => g && Object.assign(g, { id: was(g.id) })).filter(g => g && EXO[g.id] && isDay(g.start) && isDay(g.end) && g.r > 0); s.noGoal = Object.assign({}, d.noGoal); s.rests = dated(d.rests);
+  s.goals = (Array.isArray(d.goals) ? d.goals : []).map(g => g && Object.assign(g, { id: was(g.id) })).filter(g => g && EXO[g.id] && isDay(g.start) && isDay(g.end) && g.r > 0); s.noGoal = Object.assign({}, d.noGoal); s.won = (Array.isArray(d.won) ? d.won : []).map(g => g && Object.assign(g, { id: was(g.id) })).filter(g => g && EXO[g.id] && isDay(g.at)); s.rests = dated(d.rests);
   s.pain = Object.fromEntries(Object.entries(Object.assign({}, d.pain)).filter(([z, x]) => ZONES[z] && isDay(x))); s.light = isDay(d.light) ? d.light : null; s.feel = d.feel && FEEL[d.feel.v] ? d.feel : null;
   /* on ne retire que les exercices disparus, le reste du programme et de la séance en cours est gardé */
   const known = l => (Array.isArray(l) ? l : []).filter(i => i && EXO[was(i.ex)]).map(i => Object.assign(i, { ex: was(i.ex) }));
-  if (s.plan) { const p = s.plan; p.days = (Array.isArray(p.days) ? p.days : []).map(x => Object.assign({}, x, { items: known(x && x.items) })).filter(x => x.items.length); p.muscles = (p.muscles || ALL).filter(m => MUSCLE[m]); p.eq = Array.isArray(p.eq) ? p.eq : s.prof.eq; p.block = +p.block || 0; p.tried = Object.assign({}, p.tried); p.log = Array.isArray(p.log) ? p.log : []; p.sig = p.sig || [s.prof.days.length, s.prof.min, s.prof.lvl].join('/');
+  if (s.plan) { const p = s.plan; p.days = (Array.isArray(p.days) ? p.days : []).map(x => Object.assign({}, x, { items: known(x && x.items) })).filter(x => x.items.length); p.muscles = (p.muscles || ALL).filter(m => MUSCLE[m]); p.eq = Array.isArray(p.eq) ? p.eq : s.prof.eq; p.block = +p.block || 0; p.tried = Object.assign({}, p.tried); p.log = Array.isArray(p.log) ? p.log : []; p.hist = (Array.isArray(p.hist) ? p.hist : []).filter(h => h && isDay(h.at) && isDay(h.end) && Array.isArray(h.n)); p.sig = p.sig || [s.prof.days.length, s.prof.min, s.prof.lvl].join('/');
     if (!p.at) { const l = (Array.isArray(d.sessions) ? d.sessions : []).filter(x => x && x.date).map(x => x.date).sort(); p.at = l.filter(x => x >= addDays(iso(), -28))[0] || iso(); } p.daysAt = p.daysAt || addDays(iso(), -28);
     p.days.forEach(x => x.items.forEach(i => { if (i.o && !EXO[was(i.o)]) { delete i.o; delete i.keep; } })); if (p.days.length) p.idx = (+p.idx || 0) % p.days.length; else s.plan = null; }
   if (s.active) { const a = s.active; a.items = known(a.items).filter(i => Array.isArray(i.log)); if (a.items.length) a.cur = Math.max(0, Math.min(+a.cur || 0, a.items.length - 1)); else s.active = null; }
@@ -147,7 +147,7 @@ function sessionName(muscles) {
 }
 /* keep, avoid : exercices à reprendre ou à changer ; next : bloc suivant, sinon le bloc en cours continue */
 function buildPlan(muscles, { keep, avoid, next } = {}) {
-  const old = S.plan, at = old && !next ? old.at : iso(), block = old ? (old.block || 0) + (next ? 1 : 0) : 0; if (old) old.block = block;
+  const old = S.plan, at = old && !next ? old.at : iso(), closed = old && next ? closedBlocks(old) : [], block = old ? (old.block || 0) + (next ? 1 : 0) : 0; if (old) old.block = block;
   const n = Math.max(1, S.prof.days.length), want = new Set(muscles);
   const split = S.prof.lvl === 1 && n <= 3 ? Array(n).fill('full')
     : { 1: ['full'], 2: ['upper', 'legs'], 3: ['push', 'pull', 'legs'], 4: ['upper', 'legs', 'upper', 'legs'], 5: ['push', 'pull', 'legs', 'upper', 'legs'], 6: ['push', 'pull', 'legs', 'push', 'pull', 'legs'], 7: ['push', 'pull', 'legs', 'core', 'push', 'pull', 'legs'] }[n];
@@ -155,7 +155,7 @@ function buildPlan(muscles, { keep, avoid, next } = {}) {
   const base = days.length, seed = Date.now();
   while (days.length < n) days.push(days[days.length % base]);
   days = days.map((d, i) => { const full = PRESETS.full[0] === d.n && want.size < ALL.length; return { n: full ? sessionName(d.m) : d.n, m: d.m, items: generate(d.m, { seed: seed + i * 7919, keep, avoid }).items }; });
-  S.plan = { days, idx: old ? old.idx % days.length : 0, muscles: [...want], eq: S.prof.eq.slice(), sig: planSig(), block, at, daysAt: old && old.daysAt || iso(), tried: next || !old ? {} : old.tried, log: old && old.log || [], setAt: old && old.setAt, autoAt: old && old.autoAt }; save();
+  S.plan = { days, idx: old ? old.idx % days.length : 0, muscles: [...want], eq: S.prof.eq.slice(), sig: planSig(), block, at, daysAt: old && old.daysAt || iso(), tried: next || !old ? {} : old.tried, log: old && old.log || [], hist: old ? next ? closed : old.hist || [] : [], setAt: old && old.setAt, autoAt: old && old.autoAt }; save();
 }
 
 /* ---------- Charges et records ---------- */

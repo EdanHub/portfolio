@@ -50,6 +50,43 @@ const blockLen = () => [8, 6, 5][S.prof.lvl - 1];
 const blockWeeks = () => S.plan ? new Set(S.sessions.filter(s => s.date >= S.plan.at).map(s => monday(s.date))).size : 0;
 const planSig = () => [S.prof.days.length, S.prof.min, S.prof.lvl].join('/');
 
+/* ---------- Feuille de route : ce qui a été fait, où l'on en est et ce qui est prévu, semaine par semaine ---------- */
+/* garde la trace du bloc qui se termine */
+function closedBlocks(p) { const b = blockAt(p.block), h = p.hist || []; return p.at < iso() ? [...h, { at: p.at, end: iso(), n: b.n, lo: b.lo, hi: b.hi }].slice(-8) : h; }
+/* charge ou reps attendues à un moment de l'objectif ; f : part du temps écoulée, 0 à 1 */
+function goalAt(g, f) {
+  const e = EXO[g.id], a = goalPower(e, g.w0, g.r0), v = a + (goalPower(e, g.w, g.r) - a) * f;
+  /* les reps montent d'abord, la charge ensuite : le but n'apparaît jamais avant l'échéance */
+  if (isLoaded(e) && e.u === 'r') { if (f >= 1) return { w: g.w, r: g.r }; const s = stepFor(e, g.w0), w = Math.max(g.w0, Math.floor(v / (1 + g.r / 30) / s + 1e-6) * s); return { w, r: Math.max(1, Math.round((v / w - 1) * 30)) }; }
+  return { w: g.w0, r: Math.round(v) };
+}
+/* part du temps de l'objectif écoulée à la date d */
+const goalTime = (g, d) => clamp01((+day(d) - +day(g.start)) / (+day(g.end) - +day(g.start)));
+/* meilleurs résultats successifs depuis le départ de l'objectif : [{ d, v }], v de 0 (départ) à 1 (but) et au-delà */
+function goalTrail(g) {
+  const e = EXO[g.id], a = goalPower(e, g.w0, g.r0), b = goalPower(e, g.w, g.r); let top = 0, set = { w: g.w0, r: g.r0 }; const out = [{ d: g.start, v: 0, set }];
+  inOrder().forEach(s => { if (s.date < g.start) return; s.ex.forEach(x => { if (x.id !== g.id || !x.sets.length) return; x.sets.forEach(k => { const v = (goalPower(e, k.w, k.r) - a) / (b - a); if (v > top) { top = v; set = k; } }); const l = out[out.length - 1]; if (l.d === s.date) { l.v = top; l.set = set; } else out.push({ d: s.date, v: top, set }); }); }); return out;
+}
+/* avance (positive) ou retard en semaines, et date probable au rythme actuel */
+function goalPace(g) {
+  const s = goalState(g), weeks = (s.v - s.time) * 8, go = s.time > 0.12 && s.v > 0.04 ? addDays(g.start, Math.round(56 * s.time / s.v)) : null;
+  return { ...s, weeks, eta: go && go <= addDays(g.end, 84) ? go : null };
+}
+function roadmap() {
+  const p = S.plan, now = monday(iso()), hist = p.hist || [], len = blockLen(), trained = S.sessions.some(s => s.date >= now), w = Math.max(1, blockWeeks() + (trained ? 0 : 1)), left = Math.max(1, len - w + 1);
+  const from = [p.at, ...hist.map(h => h.at), ...S.goals.map(g => g.start)].sort()[0], first = [monday(from), addDays(now, -42)].sort()[1];
+  const until = [addDays(now, 7 * (left + 4)), ...S.goals.map(g => g.end)].sort().pop(), n = Math.max(10, Math.min(15, Math.round((+day(monday(until)) - +day(first)) / DAY / 7) + 1)), at = d => Math.round((+day(d) - +day(first)) / DAY) / 7;
+  const blocks = hist.map(h => ({ a: at(h.at), b: at(h.end), n: h.n, lo: h.lo, hi: h.hi, past: 1 })), cur = blockAt(); let pos = at(now) + left;
+  blocks.push({ a: at(p.at), b: pos, n: cur.n, lo: cur.lo, hi: cur.hi, now: 1, w, len });
+  for (let k = 1; pos < n; k++) { const b = blockAt((p.block || 0) + k); blocks.push({ a: pos, b: pos + len, n: b.n, lo: b.lo, hi: b.hi, next: 1 }); pos += len; }
+  const seen = blocks.filter(b => b.b > 0 && b.a < n && b.b > b.a).map(b => Object.assign(b, { a: Math.max(0, b.a), b: Math.min(n, b.b) }));
+  const weeks = Array.from({ length: n }, (_, i) => {
+    const d = addDays(first, 7 * i), end = addDays(d, 6), b = seen.filter(x => x.a < i + 1 && x.b > i).pop() || null;
+    return { d, end, b, now: d === now, past: d < now, done: new Set(S.sessions.filter(s => s.date >= d && s.date <= end).map(s => s.date)).size, plan: S.prof.days.length, light: d === now ? eased() : d > now && !!b && !!b.next && Math.round(b.a) === i };
+  });
+  return { first, n, today: at(iso()) + 0.07, blocks: seen, weeks, goals: S.goals.map(g => ({ g, a: Math.max(0, at(g.start)), b: Math.min(n, at(g.end)), s: goalPace(g) })) };
+}
+
 /* ---------- Stagnation : trois passages de suite sans dépasser les précédents ---------- */
 function stalled(id) {
   const e = EXO[id], h = historyOf(id).filter(x => x.at > +clock() - 75 * DAY); if (h.length < 5) return 0;

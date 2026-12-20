@@ -8,7 +8,7 @@ const coarse = matchMedia('(pointer: coarse)').matches;
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-const ui = { screen: 'body', sel: new Set(), last: null, step: 0, draft: null, dial: null, end: null, stat: 'me', range: 13, exo: null, metric: null, preview: null, tags: [], brief: null, demo: null };
+const ui = { screen: 'body', sel: new Set(), last: null, step: 0, draft: null, dial: null, end: null, stat: 'me', range: 13, exo: null, metric: null, preview: null, tags: [], brief: null, demo: null, plan: 'road', week: null };
 let body = null;
 const names = ms => ms.map(m => tr(MUSCLE[m].n)).join(', ');
 const mins = s => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
@@ -172,20 +172,48 @@ function briefLine(d) {
 SCREENS.plan = () => {
   const wk = monday(iso()), today = iso();
   const cells = WEEK.map((w, i) => { const d = addDays(wk, i), done = S.sessions.some(s => s.date === d), slot = isSlot(d) && !S.paused, miss = slot && d < today && !held(d) && S.sessions.length && S.sessions[0].date < d; return `<div class="${done ? 'done' : miss ? 'miss' : slot && d >= today ? 'plan' : ''} ${d === today ? 'now' : ''}" aria-label="${tr(DAYS[w])} ${done ? t('fait', 'done') : miss ? t('manqué', 'missed') : slot ? t('prévu', 'planned') : t('repos', 'rest')}">${tr(DAYS[w]).slice(0, 3)}<i></i></div>`; }).join('');
-  let h = `<h1>${t('Programme', 'Programme')}</h1><div class="week">${cells}</div>`;
-  if (!S.plan) return h + `<h2>${t('Pas encore de programme', 'No programme yet')}</h2><p class="dim" style="margin:8px 0 18px">${t(`Choisis les muscles et l’appli répartit le travail sur tes ${pl(S.prof.days.length, 'jour', 'jours')} par semaine.`, `Pick the muscles and the app spreads the work over your ${pl(S.prof.days.length, 'day', 'days')} a week.`)}</p>${btn('plan-sheet', t('Créer mon programme', 'Build my programme'), 'go')}`;
+  let h = `<h1>${t('Programme', 'Programme')}</h1>`; const week = `<div class="week">${cells}</div>`;
+  if (!S.plan) return h + week + `<h2>${t('Pas encore de programme', 'No programme yet')}</h2><p class="dim" style="margin:8px 0 18px">${t(`Choisis les muscles et l’appli répartit le travail sur tes ${pl(S.prof.days.length, 'jour', 'jours')} par semaine.`, `Pick the muscles and the app spreads the work over your ${pl(S.prof.days.length, 'day', 'days')} a week.`)}</p>${btn('plan-sheet', t('Créer mon programme', 'Build my programme'), 'go')}`;
   const p = S.plan, d = p.days[p.idx];
-  h += blockStrip() + evoCards();
-  h += `<div class="next"><p class="dim">${t('Prochaine séance', 'Next session')}</p><h2>${tr(d.n)}</h2>${exoList(d.items, 'plan-swap')}${gearNote()}${btn('next', t(`Démarrer, ${estimate(d.items)} min`, `Start, ${estimate(d.items)} min`), 'go')}</div>`;
+  h = `<div class="tabs two" role="tablist">${[['road', t('Dans le temps', 'Over time')], ['work', t('Mes séances', 'My sessions')]].map(([k, n]) => `<button type="button" role="tab" aria-selected="${ui.plan === k}" data-act="plan-tab" data-v="${k}">${n}</button>`).join('')}</div>`;
+  if (ui.plan === 'road') return h + evoCards() + roadView() + goalCurves() + (p.log && p.log.length ? `<section><h2>${t('Ce qui a évolué', 'What has changed')}</h2><ul class="exos">${p.log.map(x => `<li><b>${tr(x.n)}</b><span class="dim">${shortDay(+day(x.d))}</span></li>`).join('')}</ul>${p.prev ? btn('evo-undo', t('Annuler la dernière évolution', 'Undo the last change'), 'txt') : ''}</section>` : '');
+  h += `<h1>${t('Cette semaine', 'This week')}</h1>` + week + `<div class="next"><p class="dim">${t('Prochaine séance', 'Next session')}</p><h2>${tr(d.n)}</h2>${exoList(d.items, 'plan-swap')}${gearNote()}${btn('next', t(`Démarrer, ${estimate(d.items)} min`, `Start, ${estimate(d.items)} min`), 'go')}</div>`;
   for (let k = 1; k < p.days.length; k++) { const i = (p.idx + k) % p.days.length, x = p.days[i]; h += `<details><summary>${tr(x.n)}<span class="dim">${x.items.length} ${t('exercices', 'exercises')}</span></summary><div class="inner">${exoList(x.items)}${btn('plan-pick', t('Faire celle-ci d’abord', 'Do this one first'), 'alt', `data-v="${i}"`)}</div></details>`; }
-  if (p.log && p.log.length) h += `<details><summary>${t('Ce qui a évolué', 'What has changed')}<span class="dim">${p.log.length}</span></summary><div class="inner"><ul class="exos">${p.log.map(x => `<li><b>${tr(x.n)}</b><span class="dim">${shortDay(+day(x.d))}</span></li>`).join('')}</ul>${p.prev ? btn('evo-undo', t('Annuler la dernière évolution', 'Undo the last change'), 'txt') : ''}</div></details>`;
   return h + `<div class="row" style="margin-top:20px">${btn('replan', t('Autres exercices', 'Other exercises'))}${btn('plan-sheet', t('Changer les muscles', 'Change muscles'))}</div>`;
 };
 
-/* où l'on en est dans le bloc, et ce qui vient après */
-function blockStrip() {
-  const b = blockAt(), nx = blockAt((S.plan.block || 0) + 1), len = blockLen(), w = Math.min(len, Math.max(1, blockWeeks()));
-  return `<div class="block"><div class="row between"><b>${t(`Bloc ${b.n[0].toLowerCase()}`, `${b.n[1]} block`)}</b><span class="dim small">${t(`semaine ${w} sur ${len}`, `week ${w} of ${len}`)}</span></div><div class="segs" aria-hidden="true">${Array.from({ length: len }, (_, i) => `<span><i class="${i < w ? 'on' : ''}"></i></span>`).join('')}</div><p class="dim small">${t(`${b.lo} à ${b.hi} reps en ce moment. Ensuite, bloc ${nx.n[0].toLowerCase()} : ${nx.lo} à ${nx.hi} reps.`, `${b.lo} to ${b.hi} reps for now. Then the ${nx.n[1].toLowerCase()} block: ${nx.lo} to ${nx.hi} reps.`)}</p></div>`;
+/* Feuille de route : une colonne par semaine. Blocs, séances et objectifs partagent le même axe ;
+   la barre d'un objectif avance avec les résultats, la ligne claire marque aujourd'hui. Toucher une semaine affiche son détail. */
+const shortDate = d => shortDay(+day(d), { day: 'numeric', month: 'short' });
+const paceText = s => s.weeks >= 0.75 ? t(`En avance de ${pl(Math.round(s.weeks), 'semaine', 'semaines')}`, `${pl(Math.round(s.weeks), 'week', 'weeks')} ahead`) : s.weeks <= -1.5 ? t(`En retard de ${pl(Math.round(-s.weeks), 'semaine', 'semaines')}`, `${pl(Math.round(-s.weeks), 'week', 'weeks')} behind`) : t('Dans les temps', 'On track');
+function roadView() {
+  const R = roadmap(), n = R.n, x = v => (v / n * 100).toFixed(2) + '%', cur = R.weeks.findIndex(w => w.now), at = Math.max(0, Math.min(n - 1, ui.week === null ? cur : cur + ui.week)), W = R.weeks[at], months = R.weeks.map((w, i) => ({ i, m: day(w.d).getMonth(), d: w.d })).filter((w, i, l) => !i || l[i - 1].m !== w.m).filter((w, i, l) => !l[i + 1] || l[i + 1].i - w.i > 1);
+  const month = d => day(d).toLocaleDateString(LANG === 'en' ? 'en-GB' : 'fr-FR', { month: 'short' });
+  const lanes = `<div class="axis" aria-hidden="true">${months.map(m => `<span style="left:${x(m.i)}">${month(m.d)}</span>`).join('')}</div>
+    <div class="lane blocks" aria-hidden="true">${R.blocks.map(b => `<span class="${b.now ? 'now' : b.past ? 'past' : ''}" style="left:${x(b.a)};width:calc(${x(b.b - b.a)} - 2px)">${b.b - b.a >= 1.8 ? tr(b.n) : ''}</span>`).join('')}</div>
+    <div class="lane ticks" aria-hidden="true">${R.weeks.map(w => `<span>${Array.from({ length: Math.min(7, Math.max(w.plan, w.done)) }, (_, k) => `<i class="${k < w.done ? 'on' : w.past ? 'off' : ''}"></i>`).join('')}</span>`).join('')}</div>
+    ${R.goals.map(o => `<div class="lane goal" aria-hidden="true"><p><b>${tr(EXO[o.g.id].n)}</b><span>${setText(o.g.id, o.g)}</span></p><span class="rail" style="left:${x(o.a)};width:${x(o.b - o.a)}"><i style="width:${(o.s.v * 100).toFixed(1)}%"></i></span></div>`).join('')}`;
+  const name = w => w.now ? t('Cette semaine', 'This week') : t(`Semaine du ${shortDate(w.d)}`, `Week of ${shortDate(w.d)}`);
+  const days = WEEK.filter(d => S.prof.days.includes(d)).map(d => tr(DAYS[d]).slice(0, 3)).join(', '), aims = W.past ? [] : R.goals.filter(o => o.g.end >= W.d);
+  const row = (a, b) => `<div><dt>${a}</dt><dd>${b}</dd></div>`, inBlock = W.b ? W.b.now ? t(`semaine ${Math.min(W.b.len, W.b.w + at - cur)} sur ${W.b.len}`, `week ${Math.min(W.b.len, W.b.w + at - cur)} of ${W.b.len}`) : '' : '';
+  return `<section class="first"><h1>${t('Feuille de route', 'Roadmap')}</h1><div class="road" style="--n:${n}"><i class="sel" style="left:${x(at)}"></i>${lanes}<i class="today" style="left:${x(R.today)}"></i><div class="hits">${R.weeks.map((w, i) => `<button type="button" data-act="week" data-v="${i - cur}" aria-pressed="${i === at}" aria-label="${name(w)}"></button>`).join('')}</div></div>
+  <div class="wk" aria-live="polite"><div class="row between"><h3>${name(W)}</h3>${at === cur ? '' : btn('week', t('Revenir à aujourd’hui', 'Back to today'), 'txt small', 'data-v="0"')}</div><dl>${W.b ? row(t('Bloc', 'Block'), `<b>${tr(W.b.n)}</b>, ${W.b.lo} ${t('à', 'to')} ${W.b.hi} reps${W.past || !inBlock ? '' : `, ${inBlock}`}`) : ''}${row(t('Séances', 'Sessions'), W.past ? `<b>${pl(W.done, t('faite', 'done'), t('faites', 'done'))}</b>` : W.now ? t(`<b>${W.done} sur ${W.plan}</b>, ${days}`, `<b>${W.done} of ${W.plan}</b>, ${days}`) : `<b>${W.plan}</b>, ${days}`)}${W.light ? row(t('Rythme', 'Pace'), W.now ? t('semaine légère', 'light week') : t('reprise plus légère pour absorber le bloc précédent', 'lighter start to absorb the previous block')) : ''}${aims.map(o => row(tr(EXO[o.g.id].n), o.g.end <= W.end ? t(`but : <b>${setText(o.g.id, o.g)}</b>, le ${shortDate(o.g.end)}`, `goal: <b>${setText(o.g.id, o.g)}</b>, ${shortDate(o.g.end)}`) : t(`viser <b>${setText(o.g.id, goalAt(o.g, goalTime(o.g, W.end)))}</b>`, `aim for <b>${setText(o.g.id, goalAt(o.g, goalTime(o.g, W.end)))}</b>`))).join('')}</dl></div>
+  <p class="dim small">${t('Touche une semaine pour son détail. Ligne claire : aujourd’hui.', 'Tap a week for details. Light line: today.')}${S.goals.length ? ' ' + t('Si la barre d’un objectif la dépasse, tu es en avance.', 'If a goal bar goes past it, you are ahead.') : ''}</p></section>`;
+}
+/* Trajectoire de chaque objectif : en pointillé le chemin prévu, en plein ce qui est fait */
+function goalCurves() {
+  const cs = getComputedStyle(view), w = Math.max(240, Math.floor(view.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight))), H = 116, x0 = 6, x1 = w - 8, y0 = H - 24, y1 = 20, f = v => v.toFixed(1);
+  const one = g => {
+    const s = goalPace(g), T = goalTrail(g), X = d => x0 + (x1 - x0) * goalTime(g, d), Y = v => y0 - (y0 - y1) * Math.max(-0.05, Math.min(1.08, v)), now = X(iso()), L = T[T.length - 1], line = T.map((p, i) => `${i ? `H${f(X(p.d))}V` : `M${f(X(p.d))} `}${f(Y(p.v))}`).join('') + `H${f(now)}`, n = tr(EXO[g.id].n);
+    return `<article class="goalc"><div class="row between"><h3>${n}</h3><span class="pace ${s.weeks <= -1.5 ? 'late' : ''}">${paceText(s)}</span></div>
+      <svg width="${w}" height="${H}" viewBox="0 0 ${w} ${H}" role="img" aria-label="${esc(`${n}. ${paceText(s)}. ${Math.round(s.v * 100)} %`)}"><line class="gl" x1="${x0}" x2="${x1}" y1="${y0}" y2="${y0}"/><path class="way" d="M${x0} ${y0}L${x1} ${y1}"/><line class="nowl" x1="${f(now)}" x2="${f(now)}" y1="${y1 - 8}" y2="${y0}"/><path class="area" d="${line}V${y0}H${x0}Z"/><path class="ln" d="${line}"/><circle class="pt" cx="${f(now)}" cy="${f(Y(L.v))}" r="5"/><circle class="aimpt" cx="${x1}" cy="${y1}" r="5"/>
+      <text class="ax" x="${x0}" y="${H - 6}">${shortDate(g.start)}</text><text class="ax" x="${x1}" y="${H - 6}" text-anchor="end">${shortDate(g.end)}</text></svg>
+      <dl class="trio"><div><dt>${t('Départ', 'Start')}</dt><dd>${setText(g.id, { w: g.w0, r: g.r0 })}</dd></div><div><dt>${t('Meilleure série', 'Best set')}</dt><dd class="you">${setText(g.id, L.set)}</dd></div><div><dt>${t('But', 'Goal')}</dt><dd>${setText(g.id, g)}</dd></div></dl>
+      <p class="dim small">${s.eta ? s.eta <= iso() ? t('Tu y es presque.', 'You are almost there.') : t(`À ce rythme, atteint vers le ${shortDay(+day(s.eta))}.`, `At this pace, reached around ${shortDay(+day(s.eta))}.`) : s.time > 0.12 ? t('Pas encore de hausse. L’échéance recalcule l’objectif, sans pénalité.', 'No rise yet. The goal is worked out again at the deadline, at no cost.') : t('Vient de commencer.', 'Just started.')}</p></article>`;
+  };
+  return `<section><h2>${t('Mes objectifs', 'My goals')}</h2>${S.goals.length ? `<p class="key small"><span><i class="solid"></i>${t('Toi', 'You')}</span><span><i class="dash"></i>${t('Chemin prévu', 'Planned path')}</span></p>${S.goals.map(one).join('')}` : `<p class="dim">${t('Ils se fixent tout seuls dès qu’un exercice a été fait deux fois, au rythme réaliste de ton niveau.', 'They are set automatically once an exercise has been done twice, at a realistic pace for your level.')}</p>`}
+    <div class="row" style="margin-top:14px">${S.sessions.length && S.goals.length < 5 ? btn('goal-add', t('Ajouter un objectif', 'Add a goal')) : ''}${S.goals.length ? btn('stat-tab', t('Gérer', 'Manage'), 'alt', 'data-v="goals"') : ''}</div></section>
+    ${S.won.length ? `<section><h2>${t('Déjà atteints', 'Already reached')}</h2><ul class="exos">${S.won.slice(0, 6).map(g => `<li><b>${tr(EXO[g.id].n)}</b><span class="dim">${shortDate(g.at)}</span><span class="q">${setText(g.id, g)}</span></li>`).join('')}</ul></section>` : ''}`;
 }
 const evoCards = () => pending().slice(0, 3).map(e => `<div class="evo"><h3>${tr(e.n)}</h3><p class="dim">${tr(e.why)}</p><div class="row">${btn('evo-no', t('Pas maintenant', 'Not now'), 'alt', `data-v="${esc(e.id)}"`)}${btn('evo-go', t('Appliquer', 'Apply'), 'alt yes', `data-v="${esc(e.id)}"`)}</div></div>`).join('');
 /* exercices remplacés faute de matériel */
@@ -471,6 +499,7 @@ const unpeek = () => { clearTimeout(peekT); if (ui.preview === null) return; ui.
 const draftFor = ms => { ui.draft = { ms, n: sessionName(ms), min: S.prof.min }; makeDraft(); };
 const ACT = {
   'stat-tab'(v) { ui.stat = v; go('stats'); },
+  'plan-tab'(v) { ui.plan = v; go('plan'); }, week(v) { ui.week = +v || null; keepScroll(render); const b = $('.road [aria-pressed="true"]'); if (b) b.focus({ preventScroll: true }); },
   gear: () => gearSheet(), 'gear-ok'() { const b = ui.gearBack; if (b) b(); else closeSheet(); }, place(v) { if (v !== S.prof.place) geared(setEq(eqOf(v), v)); },
   auto(v) { S.prof.auto = !!v; save(); keepScroll(render); },
   quests() { const q = weekContracts(); openSheet(t('Quêtes de la semaine', 'Weekly quests'), `<p class="dim" style="margin-bottom:14px">${t('De nouvelles quêtes arrivent chaque lundi. Elles sont calées sur tes jours et ta durée, pour ne jamais pousser au surmenage.', 'New quests arrive every Monday. They are set from your days and length, so they never push you to overtrain.')}</p>${q.map(dealOf).join('')}`, btn('close', t('Fermer', 'Close'), 'alt wide')); },
@@ -521,7 +550,7 @@ const ACT = {
   eq(v) { const e = S.prof.eq; geared(setEq(!v ? [] : e.includes(v) ? e.filter(x => x !== v) : [...e, v])); },
   lvl(v) { S.prof.lvl = +v; save(); keepScroll(render); }, min(v) { S.prof.min = +v; save(); keepScroll(render); },
   /* nouvel objectif : mêmes exercices, autre fourchette, et un bloc qui repart */
-  goal(v) { if (S.prof.goal !== v) { S.prof.goal = v; if (S.plan) { S.plan.block = 0; S.plan.at = iso(); S.plan.days.forEach(d => { d.items = d.items.map(i => Object.assign(prescribe(EXO[i.ex], i.sets), i.o ? { o: i.o } : {})); }); toast(t('Reps et repos adaptés dans ton programme', 'Reps and rest adapted in your programme')); } } save(); keepScroll(render); },
+  goal(v) { if (S.prof.goal !== v) { S.prof.goal = v; if (S.plan) { S.plan.hist = []; S.plan.block = 0; S.plan.at = iso(); S.plan.days.forEach(d => { d.items = d.items.map(i => Object.assign(prescribe(EXO[i.ex], i.sets), i.o ? { o: i.o } : {})); }); toast(t('Reps et repos adaptés dans ton programme', 'Reps and rest adapted in your programme')); } } save(); keepScroll(render); },
   day(v) { const d = S.prof.days, n = +v; if (d.includes(n) && d.length === 1) return toast(t('Garde au moins un jour', 'Keep at least one day')); checkStreak(); S.prof.days = d.includes(n) ? d.filter(x => x !== n) : [...d, n]; if (S.plan) S.plan.daysAt = iso(); save(); keepScroll(render); },
   sound() { S.prof.sound = !S.prof.sound; save(); keepScroll(render); wakeAudio(); beep([660, 880]); },
   lang(v) { if (v === LANG) return; localStorage.setItem('lang', v); const u = new URL(location.href); u.searchParams.delete('lang'); u.hash = ''; history.replaceState(null, '', u.href); location.reload(); },

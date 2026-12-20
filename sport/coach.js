@@ -148,7 +148,7 @@ function refreshGoals() {
 }
 /* après une séance : objectifs atteints (récompensés) ou expirés (recalculés sans pénalité) */
 function settleGoals() {
-  const won = []; S.goals = S.goals.filter(g => { const s = goalState(g); if (s.done) { won.push(g); return false; } return s.left > 0; }); refreshGoals(); return won;
+  const won = []; S.goals = S.goals.filter(g => { const s = goalState(g); if (s.done) { won.push(g); S.won = [{ id: g.id, w: g.w, r: g.r, w0: g.w0, r0: g.r0, start: g.start, at: iso() }, ...S.won].slice(0, 40); return false; } return s.left > 0; }); refreshGoals(); return won;
 }
 /* ce qui change aujourd'hui par rapport à la dernière fois */
 function todayAim(items) {
