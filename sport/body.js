@@ -336,7 +336,7 @@ const Body = (() => {
     canvas.addEventListener('webglcontextrestored', setup);
 
     const arr = () => new Float32Array(16);
-    const st = { rot: 0.35, rotT: 0.35, vel: 0, y: 90, yT: 90, zoom: 1, zoomT: 1, heat: arr(), heatT: arr(), sel: arr(), selT: arr(), grow: arr(), growT: arr(), tier: 0, tierT: 0, xp: 0, xpT: 0, burst: -1, scan: 400, on: true, t0: performance.now(), move: null, since: 0, hold: null, bones: new Float32Array(REST), from: null, mix: 1, calm: 0, phase: 0, gear: [], px: 0, b: 0, spin: 0, seen: 0.35, tired: 0, hips: 0, mood: { tired: 0, hips: 0, pant: 0 }, look: [0, 0], lookT: [0, 0], g: null, next: 5, last: '' };
+    const st = { rot: 0.35, rotT: 0.35, vel: 0, y: 90, yT: 90, zoom: 1, zoomT: 1, heat: arr(), heatT: arr(), sel: arr(), selT: arr(), grow: arr(), growT: arr(), tier: 0, tierT: 0, xp: 0, xpT: 0, burst: -1, scan: 400, on: true, t0: performance.now(), move: null, since: 0, hold: null, bones: new Float32Array(REST), from: null, way: null, dur: 0.5, mix: 1, show: 0, old: [], calm: 0, phase: 0, gear: [], px: 0, b: 0, spin: 0, seen: 0.35, tired: 0, hips: 0, mood: { tired: 0, hips: 0, pant: 0 }, look: [0, 0], lookT: [0, 0], g: null, next: 5, last: '' };
     let R = new Float32Array(9), dist = 560, half = 0.18, aspect = 1, VPm = null;
     const cam = () => { const c = Math.cos(st.rot), s = Math.sin(st.rot); return [c, s]; };
     /* rotation autour de y ; caméra en face, à dist cm */
@@ -377,16 +377,21 @@ const Body = (() => {
         st.rot = ease(st.rot, st.rotT + (still ? 0 : Math.sin((now - st.t0) / 2600) * 0.09), 1 - Math.exp(-7 * dt));
       }
       const box = st.move && Moves.extent(st.move); if (box) { const base = Math.max(half, Math.max(half * aspect, 0.083) / aspect); st.yT = box.y; st.zoomT = Math.min(1.7, base * 560 * 0.95 / Math.max(box.h, box.w / aspect)); }
+      /* demi-tour : le corps se redresse en chemin, on recule pour garder la tête dans le cadre */
+      const wide = st.way && st.way.turn > 0.55 && st.mix < 0.5, yT = wide ? 92 : st.yT, zT = wide ? Math.min(0.95, st.zoomT) : st.zoomT;
       st.px = ease(st.px, box ? box.x : 0, 1 - Math.exp(-6 * dt));
-      const k = 1 - Math.exp(-6 * dt), slow = 1 - Math.exp(-2.2 * dt); st.y = ease(st.y, st.yT, k); st.zoom = ease(st.zoom, st.zoomT, k); st.tier = ease(st.tier, st.tierT, slow); st.xp = ease(st.xp, st.xpT, slow);
+      const k = 1 - Math.exp(-6 * dt), slow = 1 - Math.exp(-2.2 * dt); st.y = ease(st.y, yT, wide ? 2 * k - k * k : k); st.zoom = ease(st.zoom, zT, wide ? 2 * k - k * k : k); st.tier = ease(st.tier, st.tierT, slow); st.xp = ease(st.xp, st.xpT, slow);
       for (let i = 0; i < 16; i++) { st.heat[i] = ease(st.heat[i], st.heatT[i], 1 - Math.exp(-3 * dt)); st.sel[i] = ease(st.sel[i], st.selT[i], 1 - Math.exp(-11 * dt)); st.grow[i] = ease(st.grow[i], st.growT[i], slow); }
       if (st.scan > -30) st.scan -= dt * 150;
       if (st.burst >= 0) { st.burst += dt; if (st.burst > 1.6) st.burst = -1; }
-      /* mouvement montré : on fond la pose précédente dans la nouvelle, puis le matériel apparaît */
-      st.mix = Math.min(1, st.mix + dt * 2.6); st.calm = ease(st.calm, st.move ? 1 : 0, k);
+      /* mouvement montré : le corps passe d'une pose à l'autre, l'ancien matériel s'efface, le nouveau apparaît une fois en place */
+      st.calm = ease(st.calm, st.move ? 1 : 0, k);
       let want = REST; st.gear = []; if (!st.move) want = Moves.solve(alive(dt, k)).M; else st.seen = st.rot;
       if (st.move) { const c = st.hold === null ? Moves.clockOf(st.move, Math.max(0, now - st.since) / 1000, still) : { t: st.hold, k: 0, e: 1 }, r = Moves.solve(st.move.f(c.t)); want = r.M; st.phase = c.k; st.gear = st.move.g(r.J, c.t); st.heat.forEach((v, i) => { st.heat[i] = ease(v, st.heatT[i] * c.e, 1 - Math.exp(-5 * dt)); }); }
-      if (st.mix < 1 && st.from) { const q = st.mix * st.mix * (3 - 2 * st.mix); for (let i = 0; i < 256; i++) st.bones[i] = st.from[i] + (want[i] - st.from[i]) * q; } else st.bones.set(want);
+      if (st.from && !st.way) { st.way = Moves.leave(st.from, want); st.dur = 0.5 + 0.35 * st.way.turn; st.since = now + st.dur * 900; }
+      st.mix = still ? 1 : Math.min(1, st.mix + dt / st.dur);
+      if (st.mix < 1 && st.way) Moves.between(st.way, want, st.mix * st.mix * (3 - 2 * st.mix), st.bones); else { st.bones.set(want); st.from = st.way = null; }
+      if (st.from) { st.show = Math.max(0, st.show - dt * 7); st.gear = st.show ? st.old : []; } else { st.show = still ? 1 : Math.min(1, st.show + dt * 5); st.old = st.gear; }
       if (!ready) return;
       size(); gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       const [, VP] = matrices(), T = ((now - st.t0) / 1000) % 3600;
@@ -400,7 +405,7 @@ const Body = (() => {
       [-1, 1].forEach(g => { gl.uniform1f(u.uGhost, g); gl.drawElements(gl.TRIANGLES, headN, gl.UNSIGNED_INT, headAt * 4); }); gl.uniform1f(u.uGhost, 0); gl.depthMask(true);
       body(1, 0, gl.BACK);
       gl.disable(gl.CULL_FACE);
-      if (st.gear.length) { use(E); gl.uniformMatrix3fv(E.u.uR, false, R); gl.uniform1f(E.u.uShow, Math.max(0, st.mix * 2 - 1)); st.gear.forEach(g => { gl.uniform1f(E.u.uKind, g.k); gl.uniformMatrix4fv(E.u.uM, false, gearMat(g)); gl.drawArrays(gl.TRIANGLES, ...gear.part[g.t]); }); }
+      if (st.gear.length) { use(E); gl.uniformMatrix3fv(E.u.uR, false, R); gl.uniform1f(E.u.uShow, st.show); st.gear.forEach(g => { gl.uniform1f(E.u.uKind, g.k); gl.uniformMatrix4fv(E.u.uM, false, gearMat(g)); gl.drawArrays(gl.TRIANGLES, ...gear.part[g.t]); }); }
       gl.depthMask(false);
       use(D); const ring = (kind, seed, m) => { gl.uniform1f(D.u.uKind, kind); gl.uniform1f(D.u.uSeed, seed); gl.uniformMatrix4fv(D.u.uM, false, m); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); };
       gl.uniform1f(D.u.uXp, st.xp); ring(0, 0, disc(46 + 40 * st.calm, 0.4, 0, 0));
@@ -478,7 +483,7 @@ const Body = (() => {
       },
       burst() { if (!still) st.burst = 0; },
       /* fait exécuter un exercice au personnage ; null : retour debout */
-      perform(id) { const m = id ? Moves.MOVES[id] || null : null; if (m === st.move) return; st.from = new Float32Array(st.bones); st.mix = 0; st.move = m; st.since = performance.now() + 250; st.hold = null; if (m) turn(m.v[0]); },
+      perform(id) { const m = id ? Moves.MOVES[id] || null : null; if (m === st.move) return; st.from = new Float32Array(st.bones); st.way = st.g = null; st.mix = 0; st.move = m; st.since = performance.now() + 500; st.hold = null; if (m) turn(m.v[0]); },
       phase: () => st.move ? st.phase : null,
       /* humeur au repos : tired 0 à 1, pant respiration forte 0 à 1, hips mains sur les hanches 0 ou 1 */
       mood(m) { st.mood = Object.assign({ tired: 0, pant: 0, hips: 0 }, m); },
