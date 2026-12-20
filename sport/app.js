@@ -12,7 +12,7 @@ const ui = { screen: 'body', sel: new Set(), last: null, step: 0, draft: null, d
 let body = null;
 const names = ms => ms.map(m => tr(MUSCLE[m].n)).join(', ');
 const mins = s => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
-const mmss = s => `${Math.floor(s / 60)}:${String(Math.max(0, Math.ceil(s)) % 60).padStart(2, '0')}`;
+const mmss = s => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const btn = (act, label, cls = 'alt', extra = '') => `<button type="button" class="${cls}" data-act="${act}" ${extra}>${label}</button>`;
 const opt = (act, v, label, on, sub = '') => `<button type="button" class="opt" data-act="${act}" data-v="${esc(v)}" aria-pressed="${!!on}">${label}${sub ? `<small>${sub}</small>` : ''}</button>`;
 const bar = v => `<span class="bar"><i style="--v:${Math.max(0, Math.min(1, v || 0)).toFixed(3)}"></i></span>`;
@@ -94,7 +94,8 @@ function paintBody() {
 }
 /* muscles du mouvement montré : principaux bien chauds, secondaires tièdes */
 function lit(id, h = {}) { const e = EXO[id]; e.p.forEach(m => { h[m] = Math.max(h[m] || 0, 0.8); }); e.s.forEach(m => { h[m] = Math.max(h[m] || 0, 0.34); }); return h; }
-const resting = () => !!(S.active && S.active.timer && S.active.timer.k === 'rest');
+/* repos en cours, ou prêt à être lancé (due) : il ne démarre jamais tout seul */
+const resting = () => !!(S.active && (S.active.due || (S.active.timer && S.active.timer.k === 'rest')));
 /* exercice qui suit le repos en cours */
 const upNext = () => { const a = S.active, i = curItem(); return i.log.length >= i.sets ? a.items[a.cur + 1] : i; };
 /* pendant la série, le personnage montre le mouvement ; au repos, il se relève, sauf entre deux étirements où il montre déjà le suivant */
@@ -379,10 +380,9 @@ SCREENS.run = () => {
   const segs = `<div class="segs" aria-hidden="true">${a.items.map((x, k) => `<span class="${k === a.cur ? 'cur' : ''}">${Array.from({ length: Math.max(x.sets, x.log.length) }, (_, j) => `<i class="${j < x.log.length ? 'on' : ''}"></i>`).join('')}</span>`).join('')}</div>`;
   const pr = bestOf(i.ex), head = `<div class="run"><div class="row between">${btn('quit', t('Quitter', 'Leave'), 'txt')}<span class="dim">${i.aux === 'warm' ? t('Échauffement', 'Warm-up') : i.aux === 'cool' ? t('Retour au calme', 'Cool-down') : t('Exercice', 'Exercise')} ${a.cur + 1}/${a.items.length}</span></div>${segs}`;
   const log = n ? `<div class="logged">${i.log.map((s, k) => `<button type="button" class="${pr && power(e, s) > pr.p ? 'pr' : ''}" data-act="undo" data-v="${k}" aria-label="${t('Retirer la série', 'Remove set')} ${k + 1}">${setText(i.ex, s)}</button>`).join('')}</div>` : '';
-  if (a.timer) {
-    const rest = a.timer.k === 'rest', nx = full ? a.items[a.cur + 1] : i;
-    const soon = rest && nx && isFlex(nx.ex);
-    return head + `<div class="clock"><h2>${soon ? tr(EXO[nx.ex].n) : rest ? t('Repos', 'Rest') : tr(e.n)}</h2>${!rest && e.side ? `<p class="side" id="side">${t('Premier côté', 'First side')}</p>` : ''}<span class="num" id="clock" role="timer"></span>${'<span class="bar"><i id="clockbar"></i></span>'}<p class="dim">${soon ? t('Mets-toi en place. ', 'Get into position. ') + tr(EXO[nx.ex].cue) : rest && nx ? (full ? t('Ensuite : ', 'Next: ') + tr(EXO[nx.ex].n) : t(`Ensuite : série ${n + 1} sur ${i.sets}`, `Next: set ${n + 1} of ${i.sets}`)) : tr(e.cue)}</p></div>${rest && n && !e.k ? effort(i) : ''}<div class="row">${btn('more', '+15 s')}${btn('skip', rest ? t('Passer', 'Skip') : t('Terminer la série', 'End set'))}</div>${log}</div>`;
+  if (a.timer || a.due) {
+    const rest = resting(), over = !rest && a.timer.over, nx = full ? a.items[a.cur + 1] : i;
+    return head + `<div class="clock"><h2>${rest ? t('Repos', 'Rest') : tr(e.n)}</h2>${!rest && !over && e.side ? `<p class="side" id="side">${t('Premier côté', 'First side')}</p>` : ''}<span class="num" id="clock" role="timer">${a.due ? mmss(i.rest) : ''}</span>${'<span class="bar"><i id="clockbar"></i></span>'}<p class="dim">${over ? t('Temps atteint. Finis à ton rythme, puis valide.', 'Time reached. Finish at your own pace, then confirm.') : rest && nx ? (full ? t('Ensuite : ', 'Next: ') + tr(EXO[nx.ex].n) : t(`Ensuite : série ${n + 1} sur ${i.sets}`, `Next: set ${n + 1} of ${i.sets}`)) : tr(e.cue)}</p></div>${rest && n && !e.k ? effort(i) : ''}${a.due ? btn('rest-go', t('Lancer le repos', 'Start the rest'), 'go') + `<div class="row" style="margin-top:4px">${btn('rest-no', t('Continuer sans repos', 'Continue without rest'), 'txt')}</div>` : over ? btn('skip', t('Série terminée', 'Set done'), 'go') + `<div class="row" style="margin-top:4px">${btn('more', t('Ajouter 15 s', 'Add 15 s'), 'txt')}</div>` : `<div class="row">${btn('more', '+15 s')}${btn('skip', rest ? t('Passer', 'Skip') : t('Terminer la série', 'End set'))}</div>`}${log}</div>`;
   }
   const num = (k, label, step) => `<div class="dial"><button type="button" data-act="dial" data-v="${k}:-${step}" aria-label="${t('Moins', 'Less')}">−</button><label>${label}<input type="number" inputmode="decimal" min="0" step="any" data-dial="${k}" value="${d[k]}"></label><button type="button" data-act="dial" data-v="${k}:${step}" aria-label="${t('Plus', 'More')}">+</button></div>`;
   const s0 = suggest(i), hint = [full ? '' : d.why || s0.why, n ? '' : warmup(i, s0.w), prev ? t('La dernière fois : ', 'Last time: ') + prev.map(s => setText(i.ex, s)).join(', ') + '.' : ''].filter(Boolean).join(' ');
@@ -395,20 +395,22 @@ SCREENS.run = () => {
 function setTimer(k, secs) { S.active.timer = { k, end: +clock() + secs * 1000, total: secs }; save(); render(); aim(); tick(); }
 function tick() {
   const tm = S.active && S.active.timer; if (!tm || ui.screen !== 'run') return;
-  const left = (tm.end - clock()) / 1000; if (left <= 0) return timeUp(left > -5);
-  const c = $('#clock'); if (!c) return; const txt = mmss(left); if (c.textContent !== txt) { c.textContent = txt; if (left <= 3.2) beep([440]); }
+  const left = (tm.end - clock()) / 1000; if (left <= 0 && !tm.over) return timeUp(left > -5);
+  const c = $('#clock'); if (!c) return;
+  if (tm.over) { const x = '+' + mmss(-left); if (c.textContent !== x) c.textContent = x; $('#clockbar').style.setProperty('--v', 1); return; }
+  const txt = mmss(left); if (c.textContent !== txt) { c.textContent = txt; if (left <= 3.2) beep([440]); }
   const sd = $('#side'); if (sd && tm.k === 'work' && left <= tm.total / 2 && !sd.dataset.on) { sd.dataset.on = 1; sd.textContent = t('Change de côté', 'Switch sides'); if (left > tm.total / 2 - 2) { beep([523, 523]); buzz([60, 60, 60]); } }
   $('#clockbar').style.setProperty('--v', (tm.k === 'rest' ? left / tm.total : 1 - left / tm.total).toFixed(4));
 }
 function timeUp(loud) {
-  const k = S.active.timer.k; S.active.timer = null;
-  if (loud) { beep([660, 880]); buzz([120, 60, 120]); if (document.hidden) notify(k === 'rest' ? t('Repos terminé', 'Rest is over') : t('Série terminée', 'Set complete'), tr(EXO[curItem().ex].n), 'repos'); }
-  if (k === 'work') return logSet(); afterRest();
+  const tm = S.active.timer, k = tm.k;
+  if (loud) { beep([660, 880]); buzz([120, 60, 120]); if (document.hidden) notify(k === 'rest' ? t('Repos terminé', 'Rest is over') : t('Temps atteint', 'Time reached'), tr(EXO[curItem().ex].n), 'repos'); }
+  /* fin du chrono : la série reste ouverte, c'est la personne qui la valide */
+  if (k === 'work') { tm.over = 1; save(); render(); return tick(); }
+  S.active.timer = null; afterRest();
 }
 function afterRest() {
-  const i = curItem(); if (i.log.length >= i.sets && S.active.cur < S.active.items.length - 1) { S.active.cur++; } const nx = curItem();
-  /* les étirements s'enchaînent sans toucher le téléphone */
-  if (isFlex(i.ex) && isFlex(nx.ex) && nx.log.length < nx.sets) return setTimer('work', Math.max(5, +dial().r || nx.lo));
+  const i = curItem(); if (i.log.length >= i.sets && S.active.cur < S.active.items.length - 1) S.active.cur++;
   save(); render(); aim();
 }
 function logSet() {
@@ -416,7 +418,9 @@ function logSet() {
   const before = Math.max(0, ...i.log.map(x => power(e, x))); i.log.push(s); buzz(30);
   if (pr && power(e, s) > Math.max(pr.p, before) + 1e-6) { toast(t(`Record : ${setText(i.ex, s)}`, `Record: ${setText(i.ex, s)}`)); beep([523, 659, 784]); }
   if (body) body.scan();
-  if (i.log.length >= i.sets && a.cur === a.items.length - 1) { save(); render(); aim(); } else setTimer('rest', i.rest); Tour.start('rest');
+  /* le repos attend un appui ; après un étirement, on passe directement au suivant */
+  if (i.log.length >= i.sets && a.cur === a.items.length - 1) { save(); render(); aim(); } else if (e.k === 'flex') afterRest(); else { a.due = 1; save(); render(); aim(); }
+  if (!e.k) Tour.start('rest');
 }
 SCREENS.end = () => {
   const o = ui.end, l = levelOf(XP.value);
@@ -586,11 +590,12 @@ const ACT = {
   dial(v) { const [k, n] = v.split(':'), d = dial(); d[k] = Math.max(0, Math.round((+d[k] + +n) * 100) / 100); const i = $(`[data-dial="${k}"]`); if (i) i.value = d[k]; },
   log() { wakeAudio(); logSet(); },
   work() { wakeAudio(); setTimer('work', Math.max(5, +dial().r || 30)); },
-  more() { const x = S.active.timer; if (!x) return; x.end += 15e3; x.total += 15; if (x.k === 'work') dial().r = x.total; save(); tick(); },
-  skip() { const x = S.active.timer; if (!x) return; S.active.timer = null; if (x.k === 'work') { dial().r = Math.max(1, Math.round(x.total - (x.end - clock()) / 1000)); logSet(); } else afterRest(); },
-  undo(v) { const i = curItem(), s = i.log[+v]; if (!s) return; i.log.splice(+v, 1); S.active.timer = null; save(); ui.dial = null; render(); aim(); toast(t('Série retirée', 'Set removed')); },
+  'rest-go'() { wakeAudio(); S.active.due = 0; setTimer('rest', curItem().rest); }, 'rest-no'() { S.active.due = 0; afterRest(); },
+  more() { const x = S.active.timer; if (!x) return; if (x.over) { x.over = 0; x.end = +clock(); } x.end += 15e3; x.total += 15; if (x.k === 'work') dial().r = x.total; save(); render(); tick(); },
+  skip() { const x = S.active.timer; if (!x) return; S.active.timer = null; if (x.k === 'work') { dial().r = x.over ? x.total : Math.max(1, Math.round(x.total - (x.end - clock()) / 1000)); logSet(); } else afterRest(); },
+  undo(v) { const i = curItem(), s = i.log[+v]; if (!s) return; i.log.splice(+v, 1); S.active.timer = null; S.active.due = 0; save(); ui.dial = null; render(); aim(); toast(t('Série retirée', 'Set removed')); },
   extra() { curItem().sets = curItem().log.length + 1; save(); render(); },
-  fwd() { S.active.cur++; S.active.timer = null; save(); render(); view.scrollTop = 0; aim(); }, 'skip-ex'() { const a = S.active; if (a.cur < a.items.length - 1) ACT.fwd(); else ACT.quit(); }, prev() { S.active.cur--; save(); render(); aim(); },
+  fwd() { S.active.cur++; S.active.timer = null; S.active.due = 0; save(); render(); view.scrollTop = 0; aim(); }, 'skip-ex'() { const a = S.active; if (a.cur < a.items.length - 1) ACT.fwd(); else ACT.quit(); }, prev() { S.active.cur--; save(); render(); aim(); },
   swap() { swapSheet('swap-set', curItem(), S.active.items.map(i => i.ex)); },
   'swap-set'(v) { const a = S.active; a.items[a.cur] = Object.assign(prescribe(EXO[v], curItem().sets), { log: [] }); save(); closeSheet(); render(); aim(); },
   quit() { const n = doneSets(S.active); openSheet(t('Quitter la séance', 'Leave the session'), `<p class="dim">${n ? t(`${pl(n, 'série enregistrée', 'séries enregistrées')}.`, `${pl(n, 'set logged', 'sets logged')}.`) : t('Aucune série enregistrée.', 'No set logged.')}</p>`, `<div class="stack">${n ? btn('finish', t('Terminer maintenant', 'Finish now'), 'go') : ''}<div class="row">${btn('tab', t('Reprendre plus tard', 'Resume later'), 'alt', 'data-v="body"')}${btn('drop', t('Abandonner', 'Discard'))}</div></div>`); },

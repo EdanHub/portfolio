@@ -1,7 +1,11 @@
 /* Numéro de version, lu par l'appli et par sw.js. À CHAQUE PUBLICATION : augmenter APP, sinon les téléphones
    gardent l'ancienne version. NEWS : ce qui est annoncé une fois après la mise à jour (facultatif). */
-self.APP = 9;
+self.APP = 10;
 self.NEWS = {
+  10: [
+    ['Le repos ne démarre plus tout seul : tu finis ta série, tu la valides, puis tu lances le repos quand tu veux.', 'Rest no longer starts by itself: finish your set, confirm it, then start the rest when you want.'],
+    ['À la fin d’un chrono, l’appli sonne et attend. Rien n’est validé tant que tu n’as pas appuyé.', 'When a timer ends, the app rings and waits. Nothing is logged until you tap.']
+  ],
   9: [
     ['Ton avatar te ressemble plus : silhouette féminine refaite, cinq corpulences et squelette rouge. Tout est dans Réglages, Mon avatar.', 'Your avatar looks more like you: new female figure, five builds and a red skeleton. Find it all in Settings, My avatar.'],
     ['Un test de 10 minutes mesure force, gainage, sauts et souplesse, puis règle ton programme dessus.', 'A 10-minute test measures strength, core, jumps and flexibility, then sets your programme on it.'],

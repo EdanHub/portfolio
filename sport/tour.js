@@ -15,7 +15,7 @@ const TOURS = {
   run: [
     { at: '#stage', t: ['Regarde le mouvement', 'Watch the move'], d: ['Ton double le répète en boucle. Le bouton Technique montre aussi l’erreur à éviter.', 'Your double repeats it. The Technique button also shows the mistake to avoid.'] },
     { at: '.dials', t: ['Règle ta série', 'Set up your set'], d: ['L’appli propose une cible. Corrige si tu fais plus ou moins.', 'The app suggests a target. Change it if you do more or less.'] },
-    { at: '.run > .go', t: ['Un seul bouton orange', 'One orange button'], d: ['Il lance le chrono, ou valide la série que tu viens de faire. Le repos démarre tout seul, avec un signal à la fin.', 'It starts the timer, or logs the set you just did. Rest starts by itself, with a signal at the end.'], end: ['C’est parti', 'Let’s go'] }
+    { at: '.run > .go', t: ['Un seul bouton orange', 'One orange button'], d: ['Il lance le chrono, ou valide la série que tu viens de faire. Ensuite, c’est toi qui lances le repos, et un signal t’avertit à la fin.', 'It starts the timer, or logs the set you just did. Then you start the rest yourself, and a signal tells you when it ends.'], end: ['C’est parti', 'Let’s go'] }
   ],
   rest: [{ at: '.effort', free: 1, t: ['La question qui compte', 'The question that matters'], d: ['Dis combien de reps il te restait. C’est ce qui règle ta prochaine charge et repère le surmenage.', 'Say how many reps you had left. It sets your next load and spots overtraining.'], end: ['Compris', 'Got it'] }]
 };
