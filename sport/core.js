@@ -77,6 +77,7 @@ function generate(muscles, { min = S.prof.min, seed = Date.now() } = {}) {
   const M = new Set(muscles), rand = rng(seed), recent = new Set((S.sessions[S.sessions.length - 1] || { ex: [] }).ex.map(e => e.id));
   const pool = EXOS.filter(e => usable(e) && e.p.some(m => M.has(m)));
   const need = {}; M.forEach(m => { need[m] = 1 + MUSCLE[m].big / 10; });
+  weakSpots().forEach(x => { if (need[x.m]) need[x.m] += 0.8; });      /* les points faibles passent devant */
   const covered = new Set(), items = [], perEx = S.prof.lvl === 3 ? 4 : 3, budget = min * 60, maxEx = Math.min(8, M.size * 3);
   let time = 240;
   while (items.length < maxEx && pool.length) {

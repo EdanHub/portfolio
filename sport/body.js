@@ -166,64 +166,141 @@ const Body = (() => {
     return { P, N, M, I: new Uint32Array(idx) };
   }
 
-  /* ---------- 3. Affichage ---------- */
-  const VS = `#version 300 es
-  in vec3 aP; in vec3 aN; in vec2 aM;
-  uniform mat4 uVP; uniform mat3 uR; uniform float uHeat[16]; uniform float uSel[16];
-  out vec3 vN; out vec3 vP; out vec3 vV; out float vHeat; out float vSel; out float vEdge; out float vMus;
-  void main(){ int id=int(aM.x+.5); vP=aP; vN=uR*aN; vec3 w=uR*(aP-vec3(0.,90.,0.)); vV=normalize(vec3(0.,0.,520.)-w);
-    vHeat=uHeat[id]; vSel=uSel[id]; vEdge=aM.y; vMus=id==0?0.:1.; gl_Position=uVP*vec4(aP,1.); }`;
-  const FS = `#version 300 es
+  /* ---------- 3. Affichage : un hologramme qui évolue ----------
+     uTier va de 0 (niveau 1) à 6 (niveau 31 et plus), sans à-coups entre les niveaux. Ce qui s'ajoute :
+     0 signal instable ; 1 circuits entre les muscles ; 2 courant dans les circuits ; 3 halo et premier anneau ;
+     4 réacteur dans la poitrine et particules ; 5 plasma sur la peau ; 6 couronne dorée.
+     uGrow gonfle chaque muscle selon son propre niveau. */
+  const COMMON = `#version 300 es
   precision highp float;
+  uniform float uT; uniform float uTier; uniform float uBurst;
+  float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+  float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
+  float on(float t){ return smoothstep(t-.15,t+.75,uTier); } /* apparition progressive d'un effet */
+  vec3 iceOf(){ return mix(vec3(.44,.66,.94),vec3(.60,.90,1.),clamp(uTier/5.,0.,1.)); }
+  vec3 gold(){ return vec3(1.,.78,.42); }
+  `;
+  const VS = COMMON + `
+  in vec3 aP; in vec3 aN; in vec2 aM;
+  uniform mat4 uVP; uniform mat3 uR; uniform float uHeat[16]; uniform float uSel[16]; uniform float uGrow[16]; uniform float uShell; uniform float uStill;
+  out vec3 vN; out vec3 vP; out vec3 vV; out float vHeat; out float vSel; out float vEdge; out float vMus;
+  void main(){ int id=int(aM.x+.5); vP=aP; vN=uR*aN;
+    vec3 p=aP+aN*(uGrow[id]*smoothstep(.1,3.2,aM.y)+uShell);
+    vec3 w=uR*(p-vec3(0.,90.,0.)); vV=normalize(vec3(0.,0.,520.)-w);
+    vHeat=uHeat[id]; vSel=uSel[id]; vEdge=aM.y; vMus=id==0?0.:1.; gl_Position=uVP*vec4(p,1.);
+    /* signal faible : de fines tranches glissent de côté */
+    float band=floor(aP.y/5.), tick=floor(uT*7.), weak=1.-smoothstep(.2,1.4,uTier);
+    gl_Position.x+=(1.-uStill)*weak*step(.965,hash(vec2(band,tick)))*(hash(vec2(tick,band))-.5)*.05*gl_Position.w; }`;
+  const FS = COMMON + `
   in vec3 vN; in vec3 vP; in vec3 vV; in float vHeat; in float vSel; in float vEdge; in float vMus;
-  uniform float uT; uniform float uScan; uniform float uPulse; out vec4 o;
+  uniform float uScan; uniform float uPulse; uniform float uPass; uniform float uStill; out vec4 o;
   vec3 ramp(float h){ vec3 a=vec3(.30,.16,.86), b=vec3(.86,.11,.50), c=vec3(1.,.36,.12), d=vec3(1.,.70,.30);
     return h<.4?mix(a,b,h/.4):h<.75?mix(b,c,(h-.4)/.35):mix(c,d,(h-.75)/.25); }
   void main(){
-    vec3 N=normalize(vN); float f=max(dot(N,normalize(vV)),0.); float rim=pow(1.-f,2.2);
-    float key=max(dot(N,normalize(vec3(-.45,.6,.7))),0.);
-    float y=vP.y*.42; float l=abs(fract(y)-.5)/max(fwidth(y),.0001); float line=(1.-clamp(l,0.,1.))*smoothstep(.9,.25,fwidth(y));
-    vec3 ice=vec3(.50,.71,.92);
+    vec3 N=normalize(vN); float f=abs(dot(N,normalize(vV))), rim=pow(1.-f,2.2);
+    vec3 ice=iceOf(), edgeC=mix(ice,gold(),on(5.6)*.75);
+    float y=vP.y*.42, l=abs(fract(y)-.5)/max(fwidth(y),.0001), line=(1.-clamp(l,0.,1.))*smoothstep(.9,.25,fwidth(y));
     float ed=min(vEdge,abs(vP.x)*1.5+(1.-vMus)*9.); /* limite entre muscles, et ligne médiane du corps */
+    if(uPass<.5){ /* face cachée, vue à travers le corps */
+      o=vec4(ice*(line*.16+rim*.10+.012),0.); return; }
+    if(uPass>1.5){ /* halo : une enveloppe un peu plus grande que le corps */
+      float wisp=noise(vec2(atan(vP.x,vP.z)*3.,vP.y*.07-uT*.8)); float a=pow(1.-f,1.4)*(.10+.55*on(4.6)*wisp+.5*on(5.6)*wisp);
+      o=vec4(mix(ice,gold(),on(5.6)*.8)*a*on(2.7)*(.35+.65*wisp),0.); return; }
+    float key=max(dot(N,normalize(vec3(-.45,.6,.7))),0.);
     float seam=smoothstep(.15,1.2,ed), fill=smoothstep(.3,.95,ed);
-    vec3 col=vec3(.030,.045,.078)+ice*(.05+.17*key*key)*mix(.3,1.,seam)*mix(.62,1.,vMus);
-    col+=ice*line*(.10+.22*key+.45*rim);
-    float h=clamp(vHeat,0.,1.);
-    vec3 hot=ramp(h)*(.30+.62*key+.25*rim)*mix(.45,1.,seam)+ramp(h)*line*.22;
-    col=mix(col,hot,smoothstep(0.,.16,h)*.92*fill);
-    vec3 pick=mix(vec3(1.,.33,.10),vec3(1.,.80,.52),key*.6)*(.62+.55*key+.2*rim)*mix(.5,1.,seam)+vec3(1.,.6,.3)*line*(.16+.2*uPulse);
-    col=mix(col,pick,smoothstep(.3,.8,vSel)*fill);
-    col+=ice*rim*.62*(1.-.55*max(vSel,h));
-    float s=abs(vP.y-uScan); col+=ice*exp(-s*s*.35)*.75+ice*smoothstep(26.,0.,uScan-vP.y)*step(vP.y,uScan)*.10;
-    o=vec4(col,1.); }`;
+    float solid=.46; /* part opaque : le reste laisse voir l'arrière */
+    vec3 col=vec3(.016,.026,.050)+ice*(.035+.16*key*key)*mix(.35,1.,seam)*mix(.62,1.,vMus);
+    col+=ice*line*(.12+.22*key+.45*rim);
+    /* trame verticale fine, puis signal qui se stabilise */
+    float gx=vP.x*.42, gl=(1.-clamp(abs(fract(gx)-.5)/max(fwidth(gx),.0001),0.,1.))*smoothstep(.5,.15,fwidth(gx)); col+=ice*gl*.10*on(1.7);
+    float weak=(1.-smoothstep(.2,1.4,uTier))*(1.-uStill); float drop=step(.72,noise(vec2(vP.y*.35,uT*1.6))); col*=1.-weak*.42*drop; solid*=1.-weak*.3*drop;
+    /* circuits le long des limites musculaires, puis courant qui y circule */
+    float vein=exp(-ed*ed*9.)*vMus, flow=pow(.5+.5*sin(vP.y*.20-uT*(1.6+uTier*.5)),6.);
+    col+=edgeC*vein*(.30*on(.6)+on(1.6)*(.25+1.25*flow)*(.7+uTier*.12));
+    /* plasma : filaments qui remontent sur la peau */
+    float pl=noise(vec2(atan(vP.x,vP.z)*4.+noise(vP.xy*.06+uT*.2)*3.,vP.y*.11-uT*.55)); pl=pow(1.-abs(pl*2.-1.),9.);
+    col+=mix(ice,gold(),on(5.6)*.6)*pl*on(4.4)*(.45+.35*key);
+    float h=clamp(vHeat,0.,1.), hw=smoothstep(0.,.16,h)*.94*fill;
+    vec3 hot=ramp(h)*(.34+.62*key+.30*rim)*mix(.45,1.,seam)+ramp(h)*line*.26; col=mix(col,hot,hw); solid=mix(solid,.80,hw);
+    vec3 pk=mix(vec3(1.,.33,.10),vec3(1.,.80,.52),key*.6)*(.62+.55*key+.2*rim)*mix(.5,1.,seam)+vec3(1.,.6,.3)*line*(.16+.2*uPulse);
+    float sw=smoothstep(.3,.8,vSel)*fill; col=mix(col,pk,sw); solid=mix(solid,.86,sw);
+    col+=edgeC*rim*(.62+.13*uTier)*(1.-.5*max(sw,hw));
+    /* cœur du réacteur */
+    float core=length(vP-vec3(0.,131.,9.)); col+=mix(ice,gold(),on(5.6))*exp(-core*core*.030)*on(3.6)*(.75+.25*sin(uT*2.4));
+    /* balayage régulier, balayage d'analyse, onde de montée en niveau */
+    float sweep=mod(vP.y-uT*34.,230.); col+=ice*exp(-sweep*.16)*.16*(1.-uStill);
+    float s=abs(vP.y-uScan); col+=ice*exp(-s*s*.35)*.85+ice*smoothstep(26.,0.,uScan-vP.y)*step(vP.y,uScan)*.12;
+    float b=length(vP-vec3(0.,131.,0.))-uBurst*150.; col+=mix(vec3(1.,.55,.22),gold(),on(3.))*exp(-b*b*.010)*step(0.,uBurst)*(1.4+uTier*.25)*smoothstep(1.5,.6,uBurst);
+    o=vec4(col,solid); }`;
 
-  function create(canvas, { onPick, still } = {}) {
+  /* Disques : socle de projection (son arc montre l'XP) et anneaux en orbite */
+  const DVS = COMMON + `
+  in vec2 aQ; uniform mat4 uVP; uniform mat4 uM; out vec2 q; void main(){ q=aQ; gl_Position=uVP*uM*vec4(aQ.x,0.,aQ.y,1.); }`;
+  const DFS = COMMON + `
+  in vec2 q; uniform float uKind; uniform float uXp; uniform float uSeed; uniform float uStill; out vec4 o;
+  float ring(float r,float at,float w){ float d=abs(r-at)/max(fwidth(r),w); return 1.-clamp(d,0.,1.); }
+  void main(){ float r=length(q); if(r>1.) discard; float a=atan(q.x,q.y)/6.2832+.5; vec3 ice=iceOf(), c=vec3(0.); float spin=uT*(1.-uStill);
+    if(uKind<.5){
+      c+=ice*exp(-r*r*9.)*(.20+.05*uTier);
+      c+=ice*ring(r,.60,.008)*.28;
+      float done=step(a,uXp); vec3 th=mix(vec3(.48,.28,.92),mix(vec3(.88,.20,.54),vec3(1.,.62,.25),smoothstep(.4,1.,a)),smoothstep(0.,.5,a));
+      c+=mix(ice*.16,th*1.5,done)*ring(r,.72,.028);
+      float tk=step(.5,fract(a*48.+spin*.05)); c+=ice*ring(r,.82,.012)*tk*.45*on(.6);
+      c+=ice*ring(r,.92,.010)*step(.62,fract(a*6.-spin*.04))*.8*on(1.6);
+      c+=mix(ice,gold(),.5)*ring(r,.97,.010)*step(.8,fract(a*3.+spin*.09))*on(3.6);
+      float w=uBurst*1.1; c+=vec3(1.,.62,.28)*exp(-pow((r-w)*14.,2.))*step(0.,uBurst)*smoothstep(1.2,.3,uBurst)*1.6;
+      c*=smoothstep(1.,.9,r);
+    } else {
+      float dash=.35+.65*step(.18,fract(a*(5.+floor(uSeed*7.))+spin*(.05+.03*uSeed))), comet=pow(fract(a-spin*(.11+.05*uSeed)),5.);
+      c=mix(ice,gold(),on(5.6)*.7)*(ring(r,.95,.006)*dash*.55+ring(r,.95,.016)*comet*1.5);
+    }
+    o=vec4(c,0.); }`;
+  /* Particules qui montent du socle */
+  const PVS = COMMON + `
+  in vec4 aS; uniform mat4 uVP; uniform float uPx; uniform float uStill; out float vA;
+  void main(){ float life=fract(aS.x+uT*(.05+.07*aS.w)), b=uBurst>=0.?uBurst:0.; float y=life*(150.+uTier*9.)+b*60.*aS.w; float ang=aS.z*6.2832+uT*(.25+.3*aS.w)+life*2.; float rad=(13.+aS.y*26.)*(1.-life*.35)+b*46.*aS.y;
+    float shown=step(aS.x*.999,clamp((uTier-.6)/5.2,0.,1.)*.95+(uBurst>=0.?.5:0.));
+    vA=shown*sin(life*3.1416)*(.35+.65*aS.w)*(1.-uStill); gl_Position=uVP*vec4(cos(ang)*rad,y,sin(ang)*rad,1.); gl_PointSize=uPx*(1.4+2.6*aS.w*aS.w); }`;
+  const PFS = COMMON + `
+  in float vA; out vec4 o; void main(){ float d=length(gl_PointCoord-.5)*2.; o=vec4(mix(iceOf(),gold(),on(4.6)*.6)*pow(max(0.,1.-d),1.6)*vA*1.3,0.); }`;
+
+  function create(canvas, { onPick, still, onFrame } = {}) {
     const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true });
     if (!gl) return null;
     const mesh = buildMesh();
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
-    let prog, U, ready = false;
+    const program = (vs, fs, attrs, unis) => {
+      const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); attrs.forEach((n, i) => gl.bindAttribLocation(p, i, n)); gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+      return { p, u: Object.fromEntries(['uT', 'uTier', 'uBurst', 'uVP', 'uStill', ...unis].map(n => [n, gl.getUniformLocation(p, n)])) };
+    };
+    const vao = (parts, index) => {
+      const v = gl.createVertexArray(); gl.bindVertexArray(v);
+      parts.forEach(([d, n], i) => { gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 0, 0); });
+      if (index) { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW); }
+      return v;
+    };
+    const DOTS = 320; let B, D, Q, ready = false;
     function setup() {
-      prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
-      ['aP', 'aN', 'aM'].forEach((n, i) => gl.bindAttribLocation(prog, i, n)); gl.linkProgram(prog); gl.useProgram(prog);
-      [[mesh.P, 3], [mesh.N, 3], [mesh.M, 2]].forEach(([d, n], i) => { gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 0, 0); });
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.I, gl.STATIC_DRAW);
-      U = Object.fromEntries(['uVP', 'uR', 'uHeat', 'uSel', 'uT', 'uScan', 'uPulse'].map(n => [n, gl.getUniformLocation(prog, n)]));
-      gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); ready = true;
+      B = program(VS, FS, ['aP', 'aN', 'aM'], ['uR', 'uHeat', 'uSel', 'uGrow', 'uShell', 'uScan', 'uPulse', 'uPass']); B.v = vao([[mesh.P, 3], [mesh.N, 3], [mesh.M, 2]], mesh.I);
+      D = program(DVS, DFS, ['aQ'], ['uM', 'uKind', 'uXp', 'uSeed']); D.v = vao([[new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), 2]]);
+      Q = program(PVS, PFS, ['aS'], ['uPx']); Q.v = vao([[Float32Array.from({ length: DOTS * 4 }, () => Math.random()), 4]]);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); ready = true;
     }
     setup();
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); ready = false; });
     canvas.addEventListener('webglcontextrestored', setup);
 
-    const st = { rot: 0.35, rotT: 0.35, vel: 0, y: 90, yT: 90, zoom: 1, zoomT: 1, heat: new Float32Array(16), heatT: new Float32Array(16), sel: new Float32Array(16), selT: new Float32Array(16), scan: 400, on: true, free: true, t0: performance.now(), idle: 0 };
-    let R = new Float32Array(9), dist = 560, half = 0.175, aspect = 1;
+    const arr = () => new Float32Array(16);
+    const st = { rot: 0.35, rotT: 0.35, vel: 0, y: 90, yT: 90, zoom: 1, zoomT: 1, heat: arr(), heatT: arr(), sel: arr(), selT: arr(), grow: arr(), growT: arr(), tier: 0, tierT: 0, xp: 0, xpT: 0, burst: -1, scan: 400, on: true, t0: performance.now() };
+    let R = new Float32Array(9), dist = 560, half = 0.18, aspect = 1, VPm = null;
     const cam = () => { const c = Math.cos(st.rot), s = Math.sin(st.rot); return [c, s]; };
     /* rotation autour de y ; caméra en face, à dist cm */
     function matrices() {
       const [c, s] = cam(), w = Math.max(half * aspect, 0.083) / aspect, hf = Math.max(half, w) / st.zoom;
       const f = 1 / hf, n = 60, r = 1200, A = -(r + n) / (r - n), B = -2 * r * n / (r - n);
       R = new Float32Array([c, 0, -s, 0, 1, 0, s, 0, c]);
-      return [f, new Float32Array([
+      return [f, VPm = new Float32Array([
         f / aspect * c, 0, A * -s, s,
         0, f, 0, 0,
         f / aspect * s, 0, A * c, -c,
@@ -235,6 +312,8 @@ const Body = (() => {
       aspect = (canvas.width || 1) / (canvas.height || 1);
     }
     const ease = (a, b, k) => a + (b - a) * k;
+    /* disque de rayon r, à la hauteur y, incliné de tx et tz radians */
+    const disc = (r, y, tx, tz) => { const a = Math.cos(tx), b = Math.sin(tx), c = Math.cos(tz), d = Math.sin(tz); return new Float32Array([r * c, r * d, 0, 0, -d, c * a, b, 0, r * d * b, -r * c * b, r * a, 0, 0, y, 0, 1]); };
     let last = performance.now(), raf = 0;
     function draw(now) {
       const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now;
@@ -242,15 +321,44 @@ const Body = (() => {
         if (Math.abs(st.vel) > 0.02) { st.rotT += st.vel * dt; st.vel *= Math.exp(-3.2 * dt); }
         st.rot = ease(st.rot, st.rotT + (still ? 0 : Math.sin((now - st.t0) / 2600) * 0.09), 1 - Math.exp(-7 * dt));
       }
-      const k = 1 - Math.exp(-6 * dt); st.y = ease(st.y, st.yT, k); st.zoom = ease(st.zoom, st.zoomT, k);
-      for (let i = 0; i < 16; i++) { st.heat[i] = ease(st.heat[i], st.heatT[i], 1 - Math.exp(-3 * dt)); st.sel[i] = ease(st.sel[i], st.selT[i], 1 - Math.exp(-11 * dt)); }
+      const k = 1 - Math.exp(-6 * dt), slow = 1 - Math.exp(-2.2 * dt); st.y = ease(st.y, st.yT, k); st.zoom = ease(st.zoom, st.zoomT, k); st.tier = ease(st.tier, st.tierT, slow); st.xp = ease(st.xp, st.xpT, slow);
+      for (let i = 0; i < 16; i++) { st.heat[i] = ease(st.heat[i], st.heatT[i], 1 - Math.exp(-3 * dt)); st.sel[i] = ease(st.sel[i], st.selT[i], 1 - Math.exp(-11 * dt)); st.grow[i] = ease(st.grow[i], st.growT[i], slow); }
       if (st.scan > -30) st.scan -= dt * 150;
+      if (st.burst >= 0) { st.burst += dt; if (st.burst > 1.6) st.burst = -1; }
       if (!ready) return;
       size(); gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      const [, VP] = matrices();
-      gl.uniformMatrix4fv(U.uVP, false, VP); gl.uniformMatrix3fv(U.uR, false, R); gl.uniform1fv(U.uHeat, st.heat); gl.uniform1fv(U.uSel, st.sel);
-      gl.uniform1f(U.uT, now / 1000); gl.uniform1f(U.uScan, st.scan); gl.uniform1f(U.uPulse, still ? 0.5 : 0.5 + 0.5 * Math.sin(now / 420));
-      gl.drawElements(gl.TRIANGLES, mesh.I.length, gl.UNSIGNED_INT, 0);
+      const [, VP] = matrices(), T = ((now - st.t0) / 1000) % 3600;
+      const use = P => { gl.useProgram(P.p); gl.bindVertexArray(P.v); gl.uniform1f(P.u.uT, still ? 4 : T); gl.uniform1f(P.u.uTier, st.tier); gl.uniform1f(P.u.uBurst, st.burst); gl.uniform1f(P.u.uStill, still ? 1 : 0); gl.uniformMatrix4fv(P.u.uVP, false, VP); };
+      use(B); const u = B.u;
+      gl.uniformMatrix3fv(u.uR, false, R); gl.uniform1fv(u.uHeat, st.heat); gl.uniform1fv(u.uSel, st.sel); gl.uniform1fv(u.uGrow, st.grow); gl.uniform1f(u.uScan, st.scan); gl.uniform1f(u.uPulse, still ? 0.5 : 0.5 + 0.5 * Math.sin(now / 420));
+      const body = (pass, shell, face) => { gl.cullFace(face); gl.uniform1f(u.uPass, pass); gl.uniform1f(u.uShell, shell); gl.drawElements(gl.TRIANGLES, mesh.I.length, gl.UNSIGNED_INT, 0); };
+      gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.depthMask(true); body(0, 0, gl.FRONT);
+      if (st.tier > 2.5) body(2, 1.6 + st.tier * 0.45 + (still ? 0 : Math.sin(T * 1.7) * 0.4), gl.FRONT);
+      gl.clear(gl.DEPTH_BUFFER_BIT); body(1, 0, gl.BACK);
+      gl.depthMask(false); gl.disable(gl.CULL_FACE);
+      use(D); const ring = (kind, seed, m) => { gl.uniform1f(D.u.uKind, kind); gl.uniform1f(D.u.uSeed, seed); gl.uniformMatrix4fv(D.u.uM, false, m); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); };
+      gl.uniform1f(D.u.uXp, st.xp); ring(0, 0, disc(46, 0.4, 0, 0));
+      const w = still ? 0 : T, up = x => Math.max(0, Math.min(1, st.tier - x));
+      if (st.tier > 2.6) ring(1, 0.2, disc(47 * up(2.6) + 0.1, 112, 0.20 + Math.sin(w * 0.5) * 0.05, 0.12));
+      if (st.tier > 3.6) ring(1, 0.6, disc(43 * up(3.6) + 0.1, 128, -0.24, 0.30 + Math.sin(w * 0.4) * 0.06));
+      if (st.tier > 4.6) ring(1, 0.9, disc(52 * up(4.6) + 0.1, 96, 0.30, -0.22));
+      if (st.tier > 5.6) ring(1, 0.4, disc(30 * up(5.6) + 0.1, 186, 0.10, Math.sin(w * 0.6) * 0.08));
+      if (st.tier > 0.6 || st.burst >= 0) { use(Q); gl.uniform1f(Q.u.uPx, canvas.height / 420 * Math.sqrt(st.zoom)); gl.drawArrays(gl.POINTS, 0, DOTS); }
+      gl.depthMask(true); gl.bindVertexArray(null);
+      if (onFrame) onFrame();
+    }
+    /* point du muscle à désigner, sur le côté voulu du corps : position à l'écran en pixels, et visible ou non */
+    const spots = {};
+    MUSCLES.forEach((m, id) => {
+      if (!id) return; const v = VIEW[m], dx = Math.sin(v[0]), dz = Math.cos(v[0]); let n = 0, cx = 0, cy = 0, cz = 0;
+      const { P, N, M } = mesh, ok = i => M[i * 2] === id && P[i * 3] > 0.5 && N[i * 3] * 0.2 + N[i * 3 + 2] * Math.sign(dz) > 0.3;
+      for (let i = 0; i < M.length / 2; i++) if (ok(i)) { n++; cx += P[i * 3]; cy += P[i * 3 + 1]; cz += P[i * 3 + 2]; }
+      cx /= n; cy /= n; cz /= n; let best = 1e9; for (let i = 0; i < M.length / 2; i++) if (ok(i)) { const d = Math.hypot(P[i * 3] - cx, P[i * 3 + 1] - cy, P[i * 3 + 2] - cz); if (d < best) { best = d; spots[m] = { p: [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], n: [N[i * 3], N[i * 3 + 1], N[i * 3 + 2]] }; } }
+    });
+    function locate(m, side) {
+      const s = spots[m]; if (!s || !VPm) return null; const [c, sn] = cam(); let bestS = null;
+      [1, -1].forEach(k => { const x = s.p[0] * k, [, y, z] = s.p, w = x * VPm[3] + z * VPm[11] + VPm[15], nz = -sn * s.n[0] * k + c * s.n[2], px = ((x * VPm[0] + z * VPm[8]) / w * 0.5 + 0.5) * canvas.clientWidth, q = { x: px, y: (0.5 - (y * VPm[5] + VPm[13]) / w * 0.5) * canvas.clientHeight, seen: nz > 0.05 }; if (!bestS || (side > 0 ? q.x > bestS.x : q.x < bestS.x)) bestS = q; });
+      return bestS;
     }
     const loop = now => { if (st.on && !document.hidden) draw(now); raf = requestAnimationFrame(loop); };
     raf = requestAnimationFrame(loop);
@@ -288,7 +396,13 @@ const Body = (() => {
     /* tourne par le chemin le plus court */
     const turn = a => { const T = Math.PI * 2; let d = (a - st.rot) % T; if (d > Math.PI) d -= T; if (d < -Math.PI) d += T; st.vel = 0; st.rotT = st.rot + d; };
     return {
-      st, draw, pick,
+      st, draw, pick, locate,
+      /* tier : 0 à 6 ; xp : avancée vers le niveau suivant ; grow : développement de chaque muscle, 0 à 1 */
+      evolve({ tier, xp, grow }, now) {
+        st.tierT = tier; st.xpT = xp; MUSCLES.forEach((m, i) => { st.growT[i] = i ? -0.75 + 2.3 * (grow[m] || 0) + 0.05 * tier : 0; });
+        if (now) { st.tier = tier; st.xp = xp; st.grow.set(st.growT); }
+      },
+      burst() { if (!still) st.burst = 0; },
       heat(map) { MUSCLES.forEach((m, i) => { st.heatT[i] = map[m] || 0; }); },
       select(set) { MUSCLES.forEach((m, i) => { st.selT[i] = set.has(m) ? 1 : 0; }); },
       look(m) { const v = VIEW[m]; if (v) { turn(v[0]); st.yT = v[1]; st.zoomT = v[2]; } },
