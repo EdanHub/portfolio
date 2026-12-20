@@ -40,10 +40,11 @@ function migrate(d) { if (!d || typeof d !== 'object') throw new Error('sauvegar
 const blank = () => ({
   v: SAVE, setup: false, xp: 0, app: 0, out: { d: null, n: 0 },      /* app : dernière version vue ; out : dernière sauvegarde hors du téléphone */
   seen: {}, skip: {},                                                /* tutoriels déjà vus ; évolutions refusées, jusqu'à une date */
-  prof: { eq: [], places: {}, place: 'home', auto: true, lvl: 1, goal: 'muscle', min: 45, days: [1, 3, 5], hour: '18:30', sound: true, kg: 0, cm: 0, sex: '', fat: null, bones: true, sport: '', warm: false, cool: false },
+  prof: { eq: [], places: {}, place: 'home', auto: true, lvl: 1, goal: 'muscle', min: 45, days: [1, 3, 5], hour: '18:30', sound: true, kg: 0, cm: 0, sex: '', fat: null, bones: true, veins: true, sport: '', warm: false, cool: false },
   streak: { n: 0, best: 0, shields: 0, fuel: 0, eval: null },
   tests: [], testing: null,                                          /* tests de départ ; test en cours */
   paused: false, sessions: [], plan: null, active: null, contracts: {}, badges: {}, notice: null,
+  cardio: Cardio.blank(),                                            /* plan cardio et séance cardio en cours */
   goals: [], won: [], noGoal: {}, feel: null, pain: {}, light: null, rests: {}          /* objectifs, forme du jour, douleurs, semaine légère, repos */
 });
 let S = blank();
@@ -61,10 +62,10 @@ function adopt(d) {
   s.prof.places = Object.fromEntries(Object.entries(Object.assign({}, s.prof.places)).filter(([k, l]) => PLACES[k] && Array.isArray(l)).map(([k, l]) => [k, l.filter(e => EQUIP[e])])); s.prof.places[s.prof.place] = s.prof.eq; s.prof.auto = s.prof.auto !== false;
   s.skip = Object.assign({}, d.skip); s.seen = d.seen ? Object.assign({}, d.seen) : Array.isArray(d.sessions) && d.sessions.length ? { home: 1, run: 1, rest: 1 } : {}; s.prof.days = (s.prof.days || []).map(Number).filter(n => n >= 0 && n < 7);
   s.sessions = (Array.isArray(d.sessions) ? d.sessions : []).filter(x => x && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && Array.isArray(x.ex))
-    .map(x => Object.assign({}, x, { dur: +x.dur || 0, xp: +x.xp || 0, at: +x.at || +day(x.date), prs: (x.prs || []).map(was) }, sortOut([...x.ex, ...(x.aside || [])])));
+    .map(x => Object.assign({}, x, { dur: +x.dur || 0, xp: +x.xp || 0, at: +x.at || +day(x.date), prs: (x.prs || []).map(was) }, x.cardio ? { cardio: Cardio.clean(x.cardio) } : {}, sortOut([...x.ex, ...(x.aside || [])])));
   const isDay = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d), dated = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(x => isDay(x[0])));
   s.prof.kg = +s.prof.kg || 0; s.prof.cm = +s.prof.cm || 0; if (!['m', 'f'].includes(s.prof.sex)) s.prof.sex = '';
-  if (![0, 1, 2, 3, 4].includes(s.prof.fat)) s.prof.fat = null; if (!SPORTS[s.prof.sport]) s.prof.sport = ''; s.prof.bones = s.prof.bones !== false;
+  if (![0, 1, 2, 3, 4].includes(s.prof.fat)) s.prof.fat = null; if (!SPORTS[s.prof.sport]) s.prof.sport = ''; s.prof.bones = s.prof.bones !== false; s.prof.veins = s.prof.veins !== false; s.cardio = Cardio.adopt(d.cardio);
   s.tests = (Array.isArray(d.tests) ? d.tests : []).filter(x => x && isDay(x.d)).map(x => Object.assign({}, x, { pushId: x.pushId === 'pushup' ? 'pushup' : 'incpushup' })); s.testing = d.testing && typeof d.testing === 'object' && d.testing.v ? d.testing : null;
   s.out = Object.assign(blank().out, d.out); s.app = +s.app || 0;
   s.goals = (Array.isArray(d.goals) ? d.goals : []).map(g => g && Object.assign(g, { id: was(g.id) })).filter(g => g && EXO[g.id] && isDay(g.start) && isDay(g.end) && g.r > 0); s.noGoal = Object.assign({}, d.noGoal); s.won = (Array.isArray(d.won) ? d.won : []).map(g => g && Object.assign(g, { id: was(g.id) })).filter(g => g && EXO[g.id] && isDay(g.at)); s.rests = dated(d.rests);
@@ -113,7 +114,7 @@ const estimate = items => Math.max(1, Math.round(((!items.some(i => !isFlex(i.ex
 /* Choisit les exercices un par un : d'abord les muscles demandés encore découverts, puis les mouvements
    qui en travaillent plusieurs, en variant par rapport à la dernière séance. */
 function generate(muscles, { min = S.prof.min, seed = Date.now(), keep = null, avoid = null, used = null } = {}) {
-  const M = new Set(muscles), rand = rng(seed), recent = new Set((S.sessions[S.sessions.length - 1] || { ex: [] }).ex.map(e => e.id));
+  const M = new Set(muscles), rand = rng(seed), recent = new Set((worked().pop() || { ex: [] }).ex.map(e => e.id));
   const pool = LIFTS.filter(e => usable(e) && e.p.some(m => M.has(m)) && !hurts(e.id)), big = heavy();
   const need = {}; M.forEach(m => { need[m] = 1 + MUSCLE[m].big / 10; });
   weakSpots().forEach(x => { if (need[x.m]) need[x.m] += 0.8; });      /* les points faibles passent devant */
@@ -188,7 +189,7 @@ function heatMap() {
   const h = {}, now = +clock();
   for (let i = S.sessions.length - 1; i >= 0; i--) {
     const s = S.sessions[i], hours = Math.max(0, (now - s.at) / 36e5); if (hours > 120) break;
-    Object.entries(loadOf(s.ex)).forEach(([m, n]) => { h[m] = (h[m] || 0) + Math.min(1, n / 7) * Math.exp(-hours / 30); });
+    [loadOf(s.ex), Cardio.fatigue(s)].forEach(l => Object.entries(l).forEach(([m, n]) => { h[m] = (h[m] || 0) + Math.min(1, n / 7) * Math.exp(-hours / 30); }));
   }
   Object.keys(h).forEach(m => { h[m] = h[m] < 0.07 ? 0 : Math.min(1, h[m]); });
   return h;
@@ -206,8 +207,9 @@ const combo = n => Math.min(2, 1 + n * 0.05);
    s'entraîner la veille au lieu du jour même ne casse rien. Un repos conseillé et accepté compte aussi. */
 const isSlot = d => S.prof.days.includes(weekday(d));
 function prevSlot(d) { for (let i = 1; i <= 7; i++) { const x = addDays(d, -i); if (isSlot(x)) return x; } return addDays(d, -7); }
-const trained = (from, to) => S.sessions.some(s => s.date > from && s.date <= to) || Object.keys(S.rests).some(d => d > from && d <= to);
-const held = d => trained(prevSlot(d), d);
+const trained = (from, to) => S.sessions.some(s => !s.cardio && s.date > from && s.date <= to) || Object.keys(S.rests).some(d => d > from && d <= to);
+/* une séance cardio tient le rendez-vous du jour même, mais ne remplace pas la musculation du lendemain */
+const held = d => trained(prevSlot(d), d) || Cardio.onDay(d);
 function checkStreak() {
   const st = S.streak, yesterday = addDays(iso(), -1);
   if (!st.eval || !S.prof.days.length || S.paused) { st.eval = yesterday; return; }
@@ -224,7 +226,7 @@ function checkStreak() {
 function nextSlot() {
   if (!S.prof.days.length) return null;
   const today = iso();
-  for (let i = 0; i < 15; i++) { const d = addDays(today, i); if (isSlot(d) && !trained(prevSlot(d), today)) return d; }
+  for (let i = 0; i < 15; i++) { const d = addDays(today, i); if (isSlot(d) && !trained(prevSlot(d), today) && !Cardio.onDay(d)) return d; }
   return null;
 }
 const dueToday = () => !S.paused && nextSlot() === iso();
@@ -238,19 +240,21 @@ const near = (v, step, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v / step)
 /* première semaine : les quêtes ne comptent que les jours prévus qui restaient au départ */
 function slotsLeft() { const wk = monday(iso()), n = S.prof.days.length; if (S.sessions.some(s => s.date < wk)) return Math.max(1, n); const from = S.sessions.reduce((a, s) => s.date < a ? s.date : a, iso()); let k = 0; for (let d = from; d <= addDays(wk, 6); d = addDays(d, 1)) if (isSlot(d)) k++; return Math.max(1, k); }
 const CONTRACTS = {
-  rythme:  { n: () => ['Toutes tes séances prévues', 'All your planned sessions'], xp: 150, goal: slotsLeft, f: (w, wk) => new Set([...w.map(s => s.date), ...Object.keys(S.rests).filter(d => d >= wk && d <= addDays(wk, 6))]).size },
+  rythme:  { n: () => ['Toutes tes séances prévues', 'All your planned sessions'], xp: 150, goal: slotsLeft, f: (w, wk) => new Set([...w.filter(s => !s.cardio || isSlot(s.date)).map(s => s.date), ...Object.keys(S.rests).filter(d => d >= wk && d <= addDays(wk, 6))]).size },
   volume:  { n: g => [`${g} séries dans la semaine`, `${g} sets this week`], xp: 100, goal: () => near(weekHours() * 18, 5, 10, 60), f: w => setsOn(w, () => true) },
   carte:   { n: g => [`${g} muscles différents`, `${g} different muscles`], xp: 120, goal: () => near(weekHours() * 5, 1, 5, 10), f: w => musclesOf(w).size },
   records: { n: g => g > 1 ? [`${g} records battus`, `Break ${g} records`] : ['1 record battu', 'Break 1 record'], xp: 120, goal: () => eased() ? 1 : 2, f: w => w.reduce((n, s) => n + (s.prs || []).length, 0) },
   jambes:  { n: g => [`${g} séries pour les jambes`, `${g} leg sets`], xp: 100, goal: () => near(weekHours() * 5, 1, 4, 14), f: w => setsOn(w, m => MUSCLE[m].side === 'legs') },
   dos:     { n: g => [`${g} séries pour le dos`, `${g} back sets`], xp: 100, goal: () => near(weekHours() * 4, 1, 3, 12), f: w => setsOn(w, m => ['lats', 'traps', 'lowerback'].includes(m)) },
   centre:  { n: g => [`${g} séries d’abdos ou d’obliques`, `${g} abs or obliques sets`], xp: 80, goal: () => near(weekHours() * 3.5, 1, 3, 10), f: w => setsOn(w, m => MUSCLE[m].side === 'core') },
-  temps:   { n: g => [`${g} minutes d’effort`, `${g} minutes of work`], xp: 100, goal: () => near(weekHours() * 40, 10, 20, 240), f: w => Math.floor(w.reduce((n, s) => n + s.dur, 0) / 60) }
+  temps:   { n: g => [`${g} minutes d’effort`, `${g} minutes of work`], xp: 100, goal: () => near(weekHours() * 40, 10, 20, 240), f: w => Math.floor(w.reduce((n, s) => n + s.dur, 0) / 60) },
+  /* c : proposée seulement avec un plan cardio */
+  cardio:  { c: 1, n: g => g > 1 ? [`${g} séances cardio`, `${g} cardio sessions`] : ['1 séance cardio', '1 cardio session'], xp: 120, goal: () => Math.max(1, Cardio.week().slots.length), f: w => w.filter(s => s.cardio).length }
 };
-const SHORT = { rythme: ['Séances', 'Sessions'], volume: ['Séries', 'Sets'], carte: ['Muscles', 'Muscles'], records: ['Records', 'Records'], jambes: ['Séries jambes', 'Leg sets'], dos: ['Séries dos', 'Back sets'], centre: ['Séries abdos', 'Core sets'], temps: ['Minutes', 'Minutes'] };
+const SHORT = { rythme: ['Séances', 'Sessions'], volume: ['Séries', 'Sets'], carte: ['Muscles', 'Muscles'], records: ['Records', 'Records'], jambes: ['Séries jambes', 'Leg sets'], dos: ['Séries dos', 'Back sets'], centre: ['Séries abdos', 'Core sets'], temps: ['Minutes', 'Minutes'], cardio: ['Cardio', 'Cardio'] };
 const daysLeft = () => 7 - (weekday(iso()) + 6) % 7;
 function weekContracts() {
-  const wk = monday(iso()), keys = Object.keys(CONTRACTS).slice(1), r = rng(+day(wk) / 864e5 | 0), pick = ['rythme'];
+  const wk = monday(iso()), keys = Object.keys(CONTRACTS).filter(k => k !== 'rythme' && !CONTRACTS[k].c), r = rng(+day(wk) / 864e5 | 0), pick = S.cardio.on ? ['rythme', 'cardio'] : ['rythme'];
   while (pick.length < 3) pick.push(keys.splice(Math.floor(r() * keys.length), 1)[0]);
   const w = S.sessions.filter(s => s.date >= wk && s.date <= addDays(wk, 6));
   return pick.map(k => {                                              /* s : nom court pour l'accueil */ const c = CONTRACTS[k], goal = c.goal(), v = c.f(w, wk); return { k, id: wk + k, n: c.n(goal), s: SHORT[k], xp: c.xp, v: Math.min(v, goal), goal, done: v >= goal || !!S.contracts[wk + k] }; });
@@ -271,6 +275,12 @@ const BADGES = {
   fly:     [['Décollage', 'Lift-off'], ['Premier exercice explosif', 'First explosive exercise'], () => S.sessions.some(s => s.ex.some(e => isPlyo(e.id)))],
   supple:  [['Souplesse', 'Supple'], ['10 séances avec étirements', '10 sessions with stretching'], () => S.sessions.filter(s => s.ex.some(e => isFlex(e.id))).length >= 10],
   pr10:    [['Dépassement', 'Overdrive'], ['10 records battus', '10 records broken'], () => S.sessions.reduce((n, s) => n + (s.prs || []).length, 0) >= 10],
+  breath:  [['Second souffle', 'Second wind'], ['Première séance cardio', 'First cardio session'], () => Cardio.all().length >= 1],
+  k5:      [['Cinq bornes', 'Five clicks'], ['5 km courus d’une traite', '5 km in one run'], () => Cardio.runs().some(s => s.cardio.m >= 4975)],
+  k10:     [['Grand tour', 'Grand tour'], ['10 km courus d’une traite', '10 km in one run'], () => Cardio.runs().some(s => s.cardio.m >= 9950)],
+  km100:   [['Cent bornes', 'Century'], ['100 km parcourus à pied', '100 km on foot'], () => Cardio.all().reduce((n, s) => n + (['run', 'walk'].includes(s.cardio.k) ? s.cardio.m : 0), 0) >= 1e5],
+  spikes:  [['Pics de tension', 'Voltage spikes'], ['10 séances de fractionné', '10 interval sessions'], () => Cardio.all().filter(s => s.cardio.ty === 'int').length >= 10],
+  duo:     [['Double circuit', 'Dual circuit'], ['2 séances de muscu et 2 de cardio dans la semaine', '2 lifting and 2 cardio sessions in a week'], () => { const by = {}; S.sessions.forEach(s => { const w = by[monday(s.date)] = by[monday(s.date)] || [0, 0]; if (s.cardio) w[1]++; else if (lifted(s)) w[0]++; }); return Object.values(by).some(w => w[0] > 1 && w[1] > 1); }],
   t10:     [['Dix tonnes', 'Ten tonnes'], ['10 000 kg soulevés au total', '10,000 kg lifted in total'], () => tonnage() >= 1e4],
   t100:    [['Cent tonnes', 'Hundred tonnes'], ['100 000 kg soulevés au total', '100,000 kg lifted in total'], () => tonnage() >= 1e5],
   dawn:    [['Avant le jour', 'Before dawn'], ['Une séance commencée avant 7 h', 'A session started before 7 am'], () => S.sessions.some(s => new Date(s.at - s.dur * 1000).getHours() < 7 && new Date(s.at - s.dur * 1000).getHours() >= 3)]
@@ -282,31 +292,38 @@ function startSession(n, items, planIdx = null) {
 }
 const doneSets = a => a.items.reduce((n, i) => n + i.log.length, 0);
 const plannedSets = a => a.items.reduce((n, i) => n + (i.aux ? 0 : Math.max(i.sets, i.log.length)), 0);
+/* jour d'entraînement de plus : à appeler avant d'ajouter la séance */
+function countDay(out, d) {
+  const st = S.streak; if (S.sessions.some(s => s.date === d)) return;
+  st.n++; st.fuel++; out.streakUp = true; if (st.n > st.best) st.best = st.n;
+  if (st.fuel >= 5) { st.fuel = 0; if (st.shields < 3) { st.shields++; out.shield = true; } }
+}
+const questsDone = () => new Set(weekContracts().filter(c => S.contracts[c.id]).map(c => c.id));
+/* bonus de série, quêtes, XP et badges, communs à la musculation et au cardio ; rec est déjà dans S.sessions */
+function comboLine(out, xp) { const mult = combo(S.streak.n); if (mult <= 1) return xp; const bonus = Math.round(xp * (mult - 1)); out.lines.push([t('Bonus de série ×', 'Streak bonus ×') + mult.toLocaleString(LANG === 'en' ? 'en-GB' : 'fr-FR', { maximumFractionDigits: 2 }), bonus]); return xp + bonus; }
+function reward(out, rec, before, xp = comboLine(out, out.lines.reduce((n, l) => n + l[1], 0))) {
+  weekContracts().forEach(c => { if (c.done && !before.has(c.id)) { S.contracts[c.id] = 1; out.contracts.push(c); out.lines.push([t('Quête : ', 'Quest: ') + tr(c.n), c.xp]); xp += c.xp; } });
+  rec.xp = xp; S.xp += xp; out.xp = xp; out.to = S.xp;
+  Object.entries(BADGES).forEach(([k, b]) => { if (!S.badges[k] && b[2]()) { S.badges[k] = rec.date; out.badges.push(k); } });
+}
 /* clôt la séance et renvoie le bilan à afficher */
 function finishSession() {
-  const a = S.active, today = iso(), st = S.streak, ex = a.items.filter(i => i.log.length).map(i => ({ id: i.ex, sets: i.log }));
+  const a = S.active, today = iso(), ex = a.items.filter(i => i.log.length).map(i => ({ id: i.ex, sets: i.log }));
   const out = { sets: doneSets(a), lines: [], prs: [], contracts: [], badges: [], from: S.xp, streakUp: false, shield: false };
   ex.forEach(x => { const prev = a.test ? null : bestOf(x.id); if (!prev) return; let b = null; x.sets.forEach(k => { const p = power(EXO[x.id], k); if (p > prev.p + 1e-6 && (!b || p > b.p)) b = { p, set: k }; }); if (b) out.prs.push({ id: x.id, set: b.set }); });
-  if (!S.sessions.some(s => s.date === today)) {
-    st.n++; st.fuel++; out.streakUp = true; if (st.n > st.best) st.best = st.n;
-    if (st.fuel >= 5) { st.fuel = 0; if (st.shields < 3) { st.shields++; out.shield = true; } }
-  }
+  countDay(out, today);
   /* une série bâclée rapporte moins, et au-delà de 10 séries par muscle dans la séance, la moitié */
   const seen = {}; let worth = 0; a.items.forEach(i => i.log.forEach(k => { const m = EXO[i.ex].p[0], q = isFlex(i.ex) ? 0.4 : i.easy || isPlyo(i.ex) ? 1 : quality(k); seen[m] = (seen[m] || 0) + 1; worth += seen[m] > 10 ? q / 2 : q; }));
-  const before = new Set(weekContracts().filter(c => S.contracts[c.id]).map(c => c.id));
-  const full = out.sets >= plannedSets(a) * 0.8, mult = combo(st.n);
+  const before = questsDone(), full = out.sets >= plannedSets(a) * 0.8;
   out.lines.push([pl(out.sets, t('série', 'set'), t('séries', 'sets')) + (worth < out.sets * 0.985 && !a.items.some(i => isFlex(i.ex)) ? t(`, utiles à ${Math.round(worth / out.sets * 100)} %`, `, ${Math.round(worth / out.sets * 100)}% useful`) : ''), Math.round(worth * 10)]);
   if (a.test) out.lines.push([t('Test de départ', 'Starting test'), 100]); else if (full) out.lines.push([t('Séance complète', 'Full session'), 50]);
   if (out.prs.length) out.lines.push([pl(out.prs.length, t('record battu', 'record broken'), t('records battus', 'records broken')), out.prs.length * 25]);
-  let xp = out.lines.reduce((n, l) => n + l[1], 0);
-  if (mult > 1) { const bonus = Math.round(xp * (mult - 1)); out.lines.push([t('Bonus de série ×', 'Streak bonus ×') + mult.toLocaleString(LANG === 'en' ? 'en-GB' : 'fr-FR', { maximumFractionDigits: 2 }), bonus]); xp += bonus; }
-  const rec = { date: today, at: +clock(), dur: Math.round((+clock() - a.start) / 1000), n: a.n, ex, prs: out.prs.map(p => p.id), xp }; if (a.test) rec.test = 1;
+  let xp = comboLine(out, out.lines.reduce((n, l) => n + l[1], 0));
+  const rec = { date: today, at: +clock(), dur: Math.round((+clock() - a.start) / 1000), n: a.n, ex, prs: out.prs.map(p => p.id), xp: 0 }; if (a.test) rec.test = 1;
   rec.dur = Math.min(rec.dur, 4 * 3600); S.sessions.push(rec); out.dur = rec.dur; delete S.rests[today];
   out.goals = settleGoals(); out.goals.forEach(g => { out.lines.push([t('Objectif : ', 'Goal: ') + tr(EXO[g.id].n), 150]); xp += 150; });
   out.next = a.test ? [] : a.items.filter(i => i.log.length && !EXO[i.ex].k).map(i => ({ id: i.ex, s: suggest({ ex: i.ex, lo: i.lo, hi: i.hi }) })).filter(x => x.s.k !== 'new').sort((p, q) => (q.s.k === 'up') - (p.s.k === 'up')).slice(0, 4);
-  weekContracts().forEach(c => { if (c.done && !before.has(c.id)) { S.contracts[c.id] = 1; out.contracts.push(c); out.lines.push([t('Quête : ', 'Quest: ') + tr(c.n), c.xp]); xp += c.xp; } });
-  rec.xp = xp; S.xp += xp; out.xp = xp; out.to = S.xp;
-  Object.entries(BADGES).forEach(([k, b]) => { if (!S.badges[k] && b[2]()) { S.badges[k] = today; out.badges.push(k); } });
+  reward(out, rec, before, xp);
   if (a.planIdx !== null && S.plan) S.plan.idx = (a.planIdx + 1) % S.plan.days.length;
   S.active = null; out.evo = autoEvolve(); save(); return out;
 }
@@ -314,12 +331,13 @@ function finishSession() {
 /* ---------- Rappels ---------- */
 function icsText() {
   const z = n => String(n).padStart(2, '0'), stamp = d => `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}T${z(d.getHours())}${z(d.getMinutes())}00`;
-  const [h, m] = S.prof.hour.split(':').map(Number); let d = iso(); while (!isSlot(d)) d = addDays(d, 1);
-  const a = day(d); a.setHours(h, m, 0, 0); const b = new Date(+a + S.prof.min * 6e4), by = S.prof.days.map(x => ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'][x]).join(',');
-  const title = t('Séance de musculation', 'Strength session'), note = t('Ta série tombe à minuit si tu passes ton tour.', 'Your streak ends at midnight if you skip it.'), url = new URL('./', location.href).href;
-  const alarm = (trig, txt) => ['BEGIN:VALARM', 'ACTION:DISPLAY', `TRIGGER:${trig}`, `DESCRIPTION:${txt}`, 'END:VALARM'];
-  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Surchauffe//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT', "UID:surchauffe-rappels@local", `DTSTAMP:${new Date().toISOString().replace(/[-:]|\.\d+/g, '')}`,
-    `DTSTART:${stamp(a)}`, `DTEND:${stamp(b)}`, `RRULE:FREQ=WEEKLY;BYDAY=${by}`, `SUMMARY:${title}`, `DESCRIPTION:${note}`, `URL:${url}`, ...alarm('-PT30M', t('Séance dans 30 minutes', 'Session in 30 minutes')), ...alarm('PT0M', note), 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n');
+  const [h, m] = S.prof.hour.split(':').map(Number), url = new URL('./', location.href).href, alarm = (trig, txt) => ['BEGIN:VALARM', 'ACTION:DISPLAY', `TRIGGER:${trig}`, `DESCRIPTION:${txt}`, 'END:VALARM'];
+  const event = (id, days, min, title, note) => {
+    let d = iso(); while (!days.includes(weekday(d))) d = addDays(d, 1); const a = day(d); a.setHours(h, m, 0, 0); const b = new Date(+a + min * 6e4), by = days.map(x => ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'][x]).join(',');
+    return ['BEGIN:VEVENT', `UID:surchauffe-${id}@local`, `DTSTAMP:${new Date().toISOString().replace(/[-:]|\.\d+/g, '')}`, `DTSTART:${stamp(a)}`, `DTEND:${stamp(b)}`, `RRULE:FREQ=WEEKLY;BYDAY=${by}`, `SUMMARY:${title}`, `DESCRIPTION:${note}`, `URL:${url}`, ...alarm('-PT30M', t('Séance dans 30 minutes', 'Session in 30 minutes')), ...alarm('PT0M', note), 'END:VEVENT'];
+  };
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Surchauffe//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', ...event('rappels', S.prof.days, S.prof.min, t('Séance de musculation', 'Strength session'), t('Ta série tombe à minuit si tu passes ton tour.', 'Your streak ends at midnight if you skip it.')),
+    ...(S.cardio.on ? event('cardio', S.cardio.days, 40, t('Séance cardio', 'Cardio session'), t('Le détail de la séance est dans l’appli.', 'The session details are in the app.')) : []), 'END:VCALENDAR', ''].join('\r\n');
 }
 function googleLink() {
   const ics = icsText(), g = k => (new RegExp(`^${k}:(.*)$`, 'm').exec(ics) || [])[1].trim();

@@ -1,7 +1,13 @@
 /* Numéro de version, lu par l'appli et par sw.js. À CHAQUE PUBLICATION : augmenter APP, sinon les téléphones
    gardent l'ancienne version. NEWS : ce qui est annoncé une fois après la mise à jour (facultatif). */
-self.APP = 10;
+self.APP = 11;
 self.NEWS = {
+  11: [
+    ['Nouvel onglet Cardio : course, marche, vélo, fractionné, avec chrono guidé, voix et distance par GPS.', 'New Cardio tab: run, walk, bike, intervals, with a guided timer, voice and GPS distance.'],
+    ['Un plan cardio placé autour de ta muscu : loin des jours de jambes, et la fatigue des deux compte ensemble.', 'A cardio plan built around your lifting: away from leg days, with the fatigue of both counted together.'],
+    ['VO2max estimée, allures conseillées, temps possibles sur 5 et 10 km, et un test de 6 minutes.', 'Estimated VO2max, suggested paces, likely 5 and 10 km times, and a 6-minute test.'],
+    ['Ton double a un cœur et des vaisseaux jaunes, qui battent au rythme de ton effort.', 'Your double has a yellow heart and vessels that beat with your effort.']
+  ],
   10: [
     ['Le repos ne démarre plus tout seul : tu finis ta série, tu la valides, puis tu lances le repos quand tu veux.', 'Rest no longer starts by itself: finish your set, confirm it, then start the rest when you want.'],
     ['À la fin d’un chrono, l’appli sonne et attend. Rien n’est validé tant que tu n’as pas appuyé.', 'When a timer ends, the app rings and waits. Nothing is logged until you tap.']

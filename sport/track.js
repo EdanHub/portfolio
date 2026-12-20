@@ -28,7 +28,7 @@ function indexSeries(kind) {
 const repsIn = s => s.ex.reduce((n, x) => n + (EXO[x.id].u === 'r' ? x.sets.reduce((a, k) => a + k.r, 0) : 0), 0);
 /* répétitions par semaine, semaines vides comprises */
 function weeklyReps() {
-  const l = inOrder(); if (!l.length) return []; const by = {}, now = monday(iso()), out = [];
+  const l = inOrder().filter(s => !s.cardio); if (!l.length) return []; const by = {}, now = monday(iso()), out = [];
   l.forEach(s => { const w = monday(s.date); by[w] = (by[w] || 0) + repsIn(s); });
   for (let w = monday(l[0].date), i = 0; w <= now && i < 520; w = addDays(w, 7), i++) out.push({ d: w, v: by[w] || 0, now: w === now });
   return out;
@@ -42,7 +42,7 @@ function exoSeries(id) {
 
 /* ---------- Séries par muscle et par semaine, sur les 28 derniers jours ---------- */
 function weeklySets() {
-  const l = inOrder(), from = +clock() - WINDOW * DAY, m = {}, last = {};
+  const l = inOrder().filter(s => !s.cardio), from = +clock() - WINDOW * DAY, m = {}, last = {};
   l.forEach(s => Object.entries(loadOf(s.ex)).forEach(([k, n]) => { if (n >= 1) last[k] = s.date; if (s.at >= from) m[k] = (m[k] || 0) + n; }));
   const span = l.length ? Math.max(7, Math.min(WINDOW, (+clock() - l[0].at) / DAY + 1)) : 7;
   Object.keys(m).forEach(k => { m[k] = m[k] / span * 7; });
@@ -79,7 +79,7 @@ function weakSpots() {
   return out.sort((a, b) => b.score - a.score).slice(0, 3);
 }
 
-/* ---------- Profil du joueur : cinq notes sur 100 ---------- */
+/* ---------- Profil du joueur : cinq notes sur 100, six avec du cardio ---------- */
 /* moyenne des 3 dernières séances : une mauvaise journée ne fait pas chuter la note */
 const gain = a => a.length ? a.slice(-3).reduce((n, x) => n + x.v, 0) / Math.min(3, a.length) / 100 - 1 : null;
 const pct = g => `${Math.abs(g) < 0.005 ? '' : g > 0 ? '+' : '−'}${nb(Math.abs(g) * 100)}${t(' %', '%')}`;
@@ -89,10 +89,11 @@ function playerStats() {
   const even = pairs.map(([a, b]) => Math.min(sets[a] || 0, sets[b] || 0) / Math.max(sets[a] || 0, sets[b] || 0));
   const l = inOrder(); let due = 0, kept = 0;
   if (l.length) for (let i = WINDOW; i >= 0; i--) { const d = addDays(iso(), -i); if (d < l[0].date || !isSlot(d) || (d === iso() && !held(d))) continue; due++; if (held(d)) kept++; }
-  const full = ms.filter(m => (sets[m] || 0) >= targetOf(m) * 0.95).length, tier = strengthTier();
+  const full = ms.filter(m => (sets[m] || 0) >= targetOf(m) * 0.95).length, tier = strengthTier(), heart = Cardio.score(), fitn = Cardio.fitness();
   return [
     tier ? { k: 'force', n: t('Force', 'Strength'), v: clamp(tier.r / 1.35), d: t(`${tr(tier.n)} pour ton gabarit${load === null ? '' : `, ${pct(load)} depuis tes débuts`}`, `${tr(tier.n)} for your build${load === null ? '' : `, ${pct(load)} since you started`}`) } : { k: 'force', n: t('Force', 'Strength'), v: load === null ? 0 : clamp(1 - Math.exp(-load / 0.4)), d: load === null ? t('Se mesure sur les exercices avec charge', 'Measured on loaded exercises') : t(`${pct(load)} de charge depuis tes débuts`, `${pct(load)} load since you started`) },
     { k: 'hold', n: t('Endurance', 'Endurance'), v: hold === null ? 0 : clamp(1 - Math.exp(-hold / 0.5)), d: hold === null ? t('Se mesure au poids du corps et au temps', 'Measured on bodyweight and timed exercises') : t(`${pct(hold)} de reps et de temps tenu depuis tes débuts`, `${pct(hold)} reps and hold time since you started`) },
+    ...(heart === null ? [] : [{ k: 'cardio', n: t('Cardio', 'Cardio'), v: clamp(heart), d: `${fitn ? t(`VO2max estimée ${Math.round(fitn.v)}, `, `Estimated VO2max ${Math.round(fitn.v)}, `) : ''}${t(`${Math.round(Cardio.habit())} min par semaine`, `${Math.round(Cardio.habit())} min a week`)}` }]),
     { k: 'volume', n: t('Volume', 'Volume'), v: clamp(ms.reduce((a, m) => a + Math.min(1, (sets[m] || 0) / targetOf(m)), 0) / ms.length), d: t(`${full} muscles sur ${ms.length} ont assez de séries`, `${full} of ${ms.length} muscles get enough sets`) },
     { k: 'balance', n: t('Équilibre', 'Balance'), v: clamp(even.length ? even.reduce((a, b) => a + b, 0) / even.length : 0), d: t('Muscles opposés travaillés autant l’un que l’autre', 'Opposing muscles trained equally') },
     { k: 'steady', n: t('Régularité', 'Consistency'), v: clamp(due ? kept / due : 0), d: t(`${pl(kept, 'rendez-vous tenu', 'rendez-vous tenus')} sur ${due} en 4 semaines`, `${kept} of ${due} planned days kept in 4 weeks`) }

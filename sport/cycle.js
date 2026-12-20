@@ -73,7 +73,7 @@ function goalPace(g) {
   return { ...s, weeks, eta: go && go <= addDays(g.end, 84) ? go : null };
 }
 function roadmap() {
-  const p = S.plan, now = monday(iso()), hist = p.hist || [], len = blockLen(), trained = S.sessions.some(s => s.date >= now), w = Math.max(1, blockWeeks() + (trained ? 0 : 1)), left = Math.max(1, len - w + 1);
+  const p = S.plan, now = monday(iso()), hist = p.hist || [], len = blockLen(), trained = S.sessions.some(s => !s.cardio && s.date >= now), w = Math.max(1, blockWeeks() + (trained ? 0 : 1)), left = Math.max(1, len - w + 1);
   const from = [p.at, ...hist.map(h => h.at), ...S.goals.map(g => g.start)].sort()[0], first = [monday(from), addDays(now, -42)].sort()[1];
   const until = [addDays(now, 7 * (left + 4)), ...S.goals.map(g => g.end)].sort().pop(), n = Math.max(10, Math.min(15, Math.round((+day(monday(until)) - +day(first)) / DAY / 7) + 1)), at = d => Math.round((+day(d) - +day(first)) / DAY) / 7;
   const blocks = hist.map(h => ({ a: at(h.at), b: at(h.end), n: h.n, lo: h.lo, hi: h.hi, past: 1 })), cur = blockAt(); let pos = at(now) + left;
@@ -82,7 +82,7 @@ function roadmap() {
   const seen = blocks.filter(b => b.b > 0 && b.a < n && b.b > b.a).map(b => Object.assign(b, { a: Math.max(0, b.a), b: Math.min(n, b.b) }));
   const weeks = Array.from({ length: n }, (_, i) => {
     const d = addDays(first, 7 * i), end = addDays(d, 6), b = seen.filter(x => x.a < i + 1 && x.b > i).pop() || null;
-    return { d, end, b, now: d === now, past: d < now, done: new Set(S.sessions.filter(s => s.date >= d && s.date <= end).map(s => s.date)).size, plan: S.prof.days.length, light: d === now ? eased() : d > now && !!b && !!b.next && Math.round(b.a) === i };
+    return { d, end, b, now: d === now, past: d < now, done: new Set(S.sessions.filter(s => !s.cardio && s.date >= d && s.date <= end).map(s => s.date)).size, cardio: Cardio.outlook(d), plan: S.prof.days.length, light: d === now ? eased() : d > now && !!b && !!b.next && Math.round(b.a) === i };
   });
   return { first, n, today: at(iso()) + 0.07, blocks: seen, weeks, goals: S.goals.map(g => ({ g, a: Math.max(0, at(g.start)), b: Math.min(n, at(g.end)), s: goalPace(g) })) };
 }
@@ -138,8 +138,8 @@ function evolutions() {
 }
 /* Jours réellement tenus sur 4 semaines pleines : on propose un calendrier qui te ressemble */
 function habits(add) {
-  const p = S.plan, end = monday(iso()), from = addDays(end, -28), first = S.sessions.length && inOrder()[0].date; if (!first || first > addDays(from, 3) || p.daysAt > from) return;
-  const by = Array(7).fill(0), seen = new Set(); S.sessions.forEach(s => { if (s.date >= from && s.date < end && !seen.has(s.date)) { seen.add(s.date); by[weekday(s.date)]++; } });
+  const p = S.plan, end = monday(iso()), from = addDays(end, -28), gym = inOrder().filter(s => !s.cardio), first = gym.length && gym[0].date; if (!first || first > addDays(from, 3) || p.daysAt > from) return;
+  const by = Array(7).fill(0), seen = new Set(); gym.forEach(s => { if (s.date >= from && s.date < end && !seen.has(s.date)) { seen.add(s.date); by[weekday(s.date)]++; } });
   const rests = Object.keys(S.rests).filter(d => d >= from && d < end).length, days = S.prof.days, per = seen.size / 4, n = days.length, off = WEEK.filter(d => !days.includes(d)), busy = off.slice().sort((a, b) => by[b] - by[a])[0], dead = days.slice().sort((a, b) => by[a] - by[b])[0], nm = (d, k) => DAYS[d][k];
   const set = (l, change) => () => { checkStreak(); S.prof.days = l; p.daysAt = iso(); if (change) renew(); };
   if (busy !== undefined && by[busy] >= 3 && by[dead] <= 1) add(`move:${dead}${busy}`, false, [`${nm(busy, 0)[0].toUpperCase() + nm(busy, 0).slice(1)} au lieu de ${nm(dead, 0)}`, `${nm(busy, 1)} instead of ${nm(dead, 1)}`], [`Sur 4 semaines, tu es venu ${by[busy]} fois le ${nm(busy, 0)} et ${by[dead]} fois le ${nm(dead, 0)}. Autant que ta série suive.`, `Over 4 weeks you came ${by[busy]} times on ${nm(busy, 1)} and ${by[dead]} on ${nm(dead, 1)}. Your streak should follow.`], set(days.filter(d => d !== dead).concat(busy)));

@@ -49,8 +49,9 @@ async function notify(title, text, tag) {
 }
 function once(key) { const k = 'surchauffe.rappel', v = iso() + key; try { const seen = JSON.parse(localStorage.getItem(k) || '[]').filter(x => x.startsWith(iso())); if (seen.includes(v)) return false; localStorage.setItem(k, JSON.stringify([...seen, v])); } catch (e) { return false; } return true; }
 function remind() {
-  if (!S.setup || S.active || !dueToday() || !canNotify()) return;
-  const n = clock(), now = n.getHours() * 60 + n.getMinutes(), [h, m] = S.prof.hour.split(':').map(Number), due = h * 60 + m;
+  if (!S.setup || S.active || S.cardio.live || !canNotify()) return;
+  const n = clock(), now = n.getHours() * 60 + n.getMinutes(), [h, m] = S.prof.hour.split(':').map(Number), due = h * 60 + m, run = Cardio.todaySlot();
+  if (!dueToday()) { if (run && now >= due && now < due + 60 && once('cardio')) notify(t('Cardio aujourd’hui', 'Cardio today'), `${tr(run.n)}, ${run.min} min`, 'seance'); return; }
   if (now >= due && now < due + 60 && once('heure')) notify(t('C’est l’heure', 'It’s time'), S.streak.n ? t(`Ta série de ${S.streak.n} t’attend.`, `Your streak of ${S.streak.n} is waiting.`) : t('Une séance, et la série démarre.', 'One session and the streak starts.'), 'seance');
   else if (now >= Math.max(1230, due + 90) && S.streak.n && once('soir')) notify(t('Dernier appel', 'Last call'), t(`Ta série de ${S.streak.n} tombe à minuit. 20 minutes suffisent.`, `Your streak of ${S.streak.n} ends at midnight. 20 minutes is enough.`), 'seance');
 }
@@ -79,11 +80,14 @@ function placeTags() {
 }
 function paintBody() {
   if (!body || ui.demo) return;
-  body.shape(S.prof.sex, S.prof.fat ?? 1); body.xray(S.prof.bones); evolve();
+  body.shape(S.prof.sex, S.prof.fat ?? 1); body.xray(S.prof.bones); body.veins(S.prof.veins, Cardio.score() ?? 0.25); evolve();
   if (Start.testing()) { const id = Start.exo(); body.heat(id ? lit(id) : {}); body.select(new Set()); return; }
   const sc = ui.screen, wide = innerWidth >= 900;
-  body.active(wide || ['body', 'run', 'end', 'hello'].includes(sc));
-  body.mood(sc === 'run' && resting() ? { pant: 0.8, tired: 0.25, hips: S.active.cur % 2 ? 0 : 1 } : sc === 'end' ? { pant: 0.3 } : { tired: S.setup ? clamp01((70 - recovery().score) / 60) : 0 }); body.watch(sc === 'body' && ui.sel.size ? ui.last : null);
+  const on = sc === 'live' && S.cardio.live, moving = on && on.run, bpm = moving ? CardioUI.pulse() : 0;
+  body.active(sc === 'live' ? !!on && !on.lite : wide || ['body', 'run', 'end', 'hello'].includes(sc));
+  /* le cœur suit l'effort du moment ; au calme, il bat au pouls de repos indiqué */
+  body.pulse(on ? bpm || 96 : sc === 'run' ? resting() ? 118 : 138 : sc === 'end' ? 108 : S.cardio.rest || 62);
+  body.mood(on ? { pant: moving ? Math.min(1, (bpm - 90) / 80) : 0.6 } : sc === 'run' && resting() ? { pant: 0.8, tired: 0.25, hips: S.active.cur % 2 ? 0 : 1 } : sc === 'end' ? { pant: 0.3 } : { tired: S.setup ? clamp01((70 - recovery().score) / 60) : 0 }); body.watch(sc === 'body' && ui.sel.size ? ui.last : null);
   if (sc === 'run' && S.active) {
     const done = {}, plan = {}; S.active.items.forEach(i => { const e = EXO[i.ex], add = (o, n) => { e.p.forEach(m => { o[m] = (o[m] || 0) + n; }); e.s.forEach(m => { o[m] = (o[m] || 0) + n * 0.4; }); }; add(done, i.log.length); add(plan, Math.max(i.sets, i.log.length)); });
     const h = {}; Object.keys(plan).forEach(m => { const x = done[m] / plan[m]; h[m] = x ? 0.2 + 0.8 * x * Math.min(1, plan[m] / 3) : 0; }); if (!resting()) lit(S.active.items[S.active.cur].ex, h);
@@ -102,6 +106,7 @@ const upNext = () => { const a = S.active, i = curItem(); return i.log.length >=
 function aim() {
   if (!body || ui.demo) return;
   if (ui.screen === 'test' || (ui.screen === 'hello' && Start.helloStep() === 'words')) { const id = ui.screen === 'test' ? Start.exo() : 'squat'; body.perform(id); if (!id) body.whole(0.3); return; }
+  if (ui.screen === 'live') { const m = CardioUI.move(); body.perform(m); if (!m) body.whole(0.3); return; }
   if (ui.screen === 'run' && S.active && resting() && upNext() && isFlex(upNext().ex)) return body.perform(upNext().ex);
   if (ui.screen === 'run' && S.active && resting()) { body.perform(null); body.look(EXO[curItem().ex].p[0]); }
   else if (ui.screen === 'run' && S.active) body.perform(curItem().ex);
@@ -116,15 +121,16 @@ function go(screen) {
   ui.screen = screen; render(); view.scrollTop = 0; aim(); if (ui.next) setTimeout(applyUpdate, 0); }
 function render() {
   if (ui.screen !== 'end') XP.set(S.xp);
-  app.dataset.screen = ui.screen; app.dataset.step = ui.screen === 'hello' ? Start.helloStep() : ''; over.innerHTML = '';
-  $('#hud').innerHTML = hud(); $('#nav').innerHTML = [['body', t('Corps', 'Body')], ['plan', t('Programme', 'Programme')], ['stats', t('Progression', 'Progress')], ['prefs', t('Réglages', 'Settings')]].map(([k, l]) => `<button type="button" data-act="tab" data-v="${k}" ${ui.screen === k ? 'aria-current="page"' : ''}>${l}${k === 'plan' && S.setup && pending().length ? `<i class="dot" aria-label="${t('évolution proposée', 'evolution suggested')}"></i>` : ''}</button>`).join('');
-  view.innerHTML = SCREENS[ui.screen](); paintBody(); badge(); Tour.place();
+  app.dataset.screen = ui.screen; app.dataset.lite = ui.screen === 'live' && S.cardio.live && S.cardio.live.lite ? 1 : ''; app.dataset.step = ui.screen === 'hello' ? Start.helloStep() : ''; over.innerHTML = '';
+  $('#hud').innerHTML = hud(); $('#nav').innerHTML = [['body', t('Corps', 'Body')], ['plan', t('Programme', 'Programme')], ['cardio', 'Cardio'], ['stats', t('Progression', 'Progress')], ['prefs', t('Réglages', 'Settings')]].map(([k, l]) => `<button type="button" data-act="tab" data-v="${k}" ${ui.screen === k ? 'aria-current="page"' : ''}>${l}${k === 'plan' && S.setup && pending().length ? `<i class="dot" aria-label="${t('évolution proposée', 'evolution suggested')}"></i>` : k === 'cardio' && S.cardio.live ? `<i class="dot" aria-label="${t('séance en cours', 'session in progress')}"></i>` : ''}</button>`).join('');
+  view.innerHTML = SCREENS[ui.screen](); if (ui.screen === 'live') CardioUI.paint(); paintBody(); badge(); Tour.place();
 }
 function deadline() {
   if (S.paused) return [t('En pause', 'Paused'), false];
   const d = nextSlot(); if (!d) return [t('Aucun jour prévu', 'No day planned'), false];
+  if (d !== iso() && Cardio.todaySlot()) return [t('Cardio aujourd’hui', 'Cardio today'), false];
   if (d !== iso()) return [t(`Prochaine : ${dayName(d)}`, `Next: ${dayName(d)}`), false];
-  const n = clock(), left = 1440 - n.getHours() * 60 - n.getMinutes(); return [t(`Aujourd’hui, encore ${left >= 60 ? Math.floor(left / 60) + ' h' : left + ' min'}`, `Today, ${left >= 60 ? Math.floor(left / 60) + ' h' : left + ' min'} left`), true];
+  const n = clock(), left = 1440 - n.getHours() * 60 - n.getMinutes(); return [t(`Aujourd’hui, encore ${left >= 60 ? Math.floor(left / 60) + '\u00a0h' : left + '\u00a0min'}`, `Today, ${left >= 60 ? Math.floor(left / 60) + '\u00a0h' : left + '\u00a0min'} left`), true];
 }
 function hud() {
   const n = S.streak.n, l = levelOf(S.xp), [txt, hot] = deadline(), sh = S.streak.shields;
@@ -149,13 +155,13 @@ SCREENS.body = () => {
   if (ui.last) { const m = ui.last, r = Math.round((1 - (h[m] || 0)) * 100), L = muscleState()[m]; c = `<div class="callout"><b>${tr(MUSCLE[m].n)}</b><span class="dim">${t('Niveau', 'Level')} ${L.lvl}<br>${r >= 95 ? t('Récupéré', 'Recovered') : t(`Récupéré à ${r} %`, `${r}% recovered`)}</span></div>`; }
   over.innerHTML = c + scanner() + btn('flip', body && body.isBack() ? t('Voir la face', 'See front') : t('Voir le dos', 'See back'), 'txt flip');
   const same = k => ms.length === PRESETS[k][1].length && PRESETS[k][1].every(m => ui.sel.has(m));
-  const chips = `<div class="opts">${Object.keys(PRESETS).map(k => opt('preset', k, tr(PRESETS[k][0]), same(k))).join('')}${opt('muscles', '', t('Liste des muscles', 'Muscle list'), false)}</div>`, extra = `<div class="brief"><button type="button" data-act="special"><span class="dim">${t('En plus', 'Extra')}</span><b>${t('Explosif, étirements, sport', 'Power, stretching, sport')}</b></button></div>`;
+  const chips = `<div class="opts">${Object.keys(PRESETS).map(k => opt('preset', k, tr(PRESETS[k][0]), same(k))).join('')}${opt('muscles', '', t('Liste des muscles', 'Muscle list'), false)}</div>`, run = CardioUI.homeLine(), first = Start.firstStep(), more = first || `<button type="button" data-act="special"><span class="dim">${t('En plus', 'Extra')}</span><b>${run ? t('Sauts, étirements', 'Jumps, stretches') : t('Explosif, étirements, sport', 'Power, stretching, sport')}</b></button>`, extra = `<div class="brief ${run ? 'pair' : ''}">${more}${run}</div>`;
   if (ms.length) {
     const tired = ms.filter(m => (h[m] || 0) > 0.5);
     return `<div class="tray">${chips}<div class="picked"><b>${esc(tr(sessionName(ms)))}</b>${tired.length ? `<br><span class="dim small">${t('Encore chaud : ', 'Still warm: ') + names(tired)}</span>` : ''}</div><div class="row">${btn('clear', t('Effacer', 'Clear'))}<div style="flex:3">${btn('make', t('Créer la séance', 'Build the session'), 'go')}</div></div></div>`;
   }
   const d = S.plan && S.plan.days[S.plan.idx];
-  return `<div class="tray">${quests()}${Start.firstStep() || extra}${S.sessions.length ? briefLine(d) : `<div class="brief duo"><button type="button" data-act="plan-sheet"><span class="dim">${t('Séance', 'Session')}</span><b>${t('Touche un muscle', 'Tap a muscle')}</b></button>${gearLine()}</div>`}${chips}${S.active ? btn('resume', t('Reprendre la séance en cours', 'Resume your session'), 'go') : d ? btn('next', `<span>${t('Lancer : ', 'Start: ') + tr(d.n)}<br><small>${d.items.length} ${t('exercices', 'exercises')}, ${estimate(d.items)} min</small></span>`, 'go') : btn('plan-sheet', t('Créer mon programme', 'Build my programme'), 'go')}</div>`;
+  return `<div class="tray">${quests()}${extra}${S.sessions.length ? briefLine(d) : `<div class="brief duo"><button type="button" data-act="plan-sheet"><span class="dim">${t('Séance', 'Session')}</span><b>${t('Touche un muscle', 'Tap a muscle')}</b></button>${gearLine()}</div>`}${chips}${S.active ? btn('resume', t('Reprendre la séance en cours', 'Resume your session'), 'go') : CardioUI.homeGo() ? CardioUI.homeGo() : d ? btn('next', `<span>${t('Lancer : ', 'Start: ') + tr(d.n)}<br><small>${d.items.length} ${t('exercices', 'exercises')}, ${estimate(d.items)} min</small></span>`, 'go') : btn('plan-sheet', t('Créer mon programme', 'Build my programme'), 'go')}</div>`;
 };
 
 /* quêtes de la semaine, toujours visibles ; le détail s'ouvre en touchant */
@@ -176,9 +182,7 @@ function briefLine(d) {
 
 /* Programme */
 SCREENS.plan = () => {
-  const wk = monday(iso()), today = iso();
-  const cells = WEEK.map((w, i) => { const d = addDays(wk, i), done = S.sessions.some(s => s.date === d), slot = isSlot(d) && !S.paused, miss = slot && d < today && !held(d) && S.sessions.length && S.sessions[0].date < d; return `<div class="${done ? 'done' : miss ? 'miss' : slot && d >= today ? 'plan' : ''} ${d === today ? 'now' : ''}" aria-label="${tr(DAYS[w])} ${done ? t('fait', 'done') : miss ? t('manqué', 'missed') : slot ? t('prévu', 'planned') : t('repos', 'rest')}">${tr(DAYS[w]).slice(0, 3)}<i></i></div>`; }).join('');
-  let h = `<h1>${t('Programme', 'Programme')}</h1>`; const week = `<div class="week">${cells}</div>`;
+  let h = `<h1>${t('Programme', 'Programme')}</h1>`; const week = CardioUI.week();
   if (!S.plan) return h + week + `<h2>${t('Pas encore de programme', 'No programme yet')}</h2><p class="dim" style="margin:8px 0 18px">${t(`Choisis les muscles et l’appli répartit le travail sur tes ${pl(S.prof.days.length, 'jour', 'jours')} par semaine.`, `Pick the muscles and the app spreads the work over your ${pl(S.prof.days.length, 'day', 'days')} a week.`)}</p>${btn('plan-sheet', t('Créer mon programme', 'Build my programme'), 'go')}`;
   const p = S.plan, d = p.days[p.idx];
   h = `<div class="tabs two" role="tablist">${[['road', t('Dans le temps', 'Over time')], ['work', t('Mes séances', 'My sessions')]].map(([k, n]) => `<button type="button" role="tab" aria-selected="${ui.plan === k}" data-act="plan-tab" data-v="${k}">${n}</button>`).join('')}</div>`;
@@ -198,12 +202,13 @@ function roadView() {
   const lanes = `<div class="axis" aria-hidden="true">${months.map(m => `<span style="left:${x(m.i)}">${month(m.d)}</span>`).join('')}</div>
     <div class="lane blocks" aria-hidden="true">${R.blocks.map(b => `<span class="${b.now ? 'now' : b.past ? 'past' : ''}" style="left:${x(b.a)};width:calc(${x(b.b - b.a)} - 2px)">${b.b - b.a >= 1.8 ? tr(b.n) : ''}</span>`).join('')}</div>
     <div class="lane ticks" aria-hidden="true">${R.weeks.map(w => `<span>${Array.from({ length: Math.min(7, Math.max(w.plan, w.done)) }, (_, k) => `<i class="${k < w.done ? 'on' : w.past ? 'off' : ''}"></i>`).join('')}</span>`).join('')}</div>
+    ${R.weeks.some(w => w.cardio.plan || w.cardio.done.n) ? `<div class="lane ticks run" aria-hidden="true">${R.weeks.map(w => `<span>${Array.from({ length: Math.min(7, Math.max(w.cardio.plan, w.cardio.done.n)) }, (_, k) => `<i class="${k < w.cardio.done.n ? 'on' : ''}"></i>`).join('')}</span>`).join('')}</div>` : ''}
     ${R.goals.map(o => `<div class="lane goal" aria-hidden="true"><p><b>${tr(EXO[o.g.id].n)}</b><span>${setText(o.g.id, o.g)}</span></p><span class="rail" style="left:${x(o.a)};width:${x(o.b - o.a)}"><i style="width:${(o.s.v * 100).toFixed(1)}%"></i></span></div>`).join('')}`;
   const name = w => w.now ? t('Cette semaine', 'This week') : t(`Semaine du ${shortDate(w.d)}`, `Week of ${shortDate(w.d)}`);
   const days = WEEK.filter(d => S.prof.days.includes(d)).map(d => tr(DAYS[d]).slice(0, 3)).join(', '), aims = W.past ? [] : R.goals.filter(o => o.g.end >= W.d);
   const row = (a, b) => `<div><dt>${a}</dt><dd>${b}</dd></div>`, inBlock = W.b ? W.b.now ? t(`semaine ${Math.min(W.b.len, W.b.w + at - cur)} sur ${W.b.len}`, `week ${Math.min(W.b.len, W.b.w + at - cur)} of ${W.b.len}`) : '' : '';
   return `<section class="first"><h1>${t('Feuille de route', 'Roadmap')}</h1><div class="road" style="--n:${n}"><i class="sel" style="left:${x(at)}"></i>${lanes}<i class="today" style="left:${x(R.today)}"></i><div class="hits">${R.weeks.map((w, i) => `<button type="button" data-act="week" data-v="${i - cur}" aria-pressed="${i === at}" aria-label="${name(w)}"></button>`).join('')}</div></div>
-  <div class="wk" aria-live="polite"><div class="row between"><h3>${name(W)}</h3>${at === cur ? '' : btn('week', t('Revenir à aujourd’hui', 'Back to today'), 'txt small', 'data-v="0"')}</div><dl>${W.b ? row(t('Bloc', 'Block'), `<b>${tr(W.b.n)}</b>, ${W.b.lo} ${t('à', 'to')} ${W.b.hi} reps${W.past || !inBlock ? '' : `, ${inBlock}`}`) : ''}${row(t('Séances', 'Sessions'), W.past ? `<b>${pl(W.done, t('faite', 'done'), t('faites', 'done'))}</b>` : W.now ? t(`<b>${W.done} sur ${W.plan}</b>, ${days}`, `<b>${W.done} of ${W.plan}</b>, ${days}`) : `<b>${W.plan}</b>, ${days}`)}${W.light ? row(t('Rythme', 'Pace'), W.now ? t('semaine légère', 'light week') : t('reprise plus légère pour absorber le bloc précédent', 'lighter start to absorb the previous block')) : ''}${aims.map(o => row(tr(EXO[o.g.id].n), o.g.end <= W.end ? t(`but : <b>${setText(o.g.id, o.g)}</b>, le ${shortDate(o.g.end)}`, `goal: <b>${setText(o.g.id, o.g)}</b>, ${shortDate(o.g.end)}`) : t(`viser <b>${setText(o.g.id, goalAt(o.g, goalTime(o.g, W.end)))}</b>`, `aim for <b>${setText(o.g.id, goalAt(o.g, goalTime(o.g, W.end)))}</b>`))).join('')}</dl></div>
+  <div class="wk" aria-live="polite"><div class="row between"><h3>${name(W)}</h3>${at === cur ? '' : btn('week', t('Revenir à aujourd’hui', 'Back to today'), 'txt small', 'data-v="0"')}</div><dl>${W.b ? row(t('Bloc', 'Block'), `<b>${tr(W.b.n)}</b>, ${W.b.lo} ${t('à', 'to')} ${W.b.hi} reps${W.past || !inBlock ? '' : `, ${inBlock}`}`) : ''}${row(t('Séances', 'Sessions'), W.past ? `<b>${pl(W.done, t('faite', 'done'), t('faites', 'done'))}</b>` : W.now ? t(`<b>${W.done} sur ${W.plan}</b>, ${days}`, `<b>${W.done} of ${W.plan}</b>, ${days}`) : `<b>${W.plan}</b>, ${days}`)}${W.cardio.plan || W.cardio.done.n ? row('Cardio', W.past ? `<b>${pl(W.cardio.done.n, t('faite', 'done'), t('faites', 'done'))}</b>, ${W.cardio.done.min} min` : W.now ? t(`<b>${W.cardio.done.n} sur ${Math.max(W.cardio.plan, W.cardio.done.n)}</b>, ${W.cardio.done.min} min`, `<b>${W.cardio.done.n} of ${Math.max(W.cardio.plan, W.cardio.done.n)}</b>, ${W.cardio.done.min} min`) : `<b>${W.cardio.plan}</b>, ${t('environ', 'about')} ${W.cardio.min} min${W.cardio.light ? t(', allégé', ', lighter') : ''}`) : ''}${W.light ? row(t('Rythme', 'Pace'), W.now ? t('semaine légère', 'light week') : t('reprise plus légère pour absorber le bloc précédent', 'lighter start to absorb the previous block')) : ''}${aims.map(o => row(tr(EXO[o.g.id].n), o.g.end <= W.end ? t(`but : <b>${setText(o.g.id, o.g)}</b>, le ${shortDate(o.g.end)}`, `goal: <b>${setText(o.g.id, o.g)}</b>, ${shortDate(o.g.end)}`) : t(`viser <b>${setText(o.g.id, goalAt(o.g, goalTime(o.g, W.end)))}</b>`, `aim for <b>${setText(o.g.id, goalAt(o.g, goalTime(o.g, W.end)))}</b>`))).join('')}</dl></div>
   <p class="dim small">${t('Touche une semaine pour son détail. Ligne claire : aujourd’hui.', 'Tap a week for details. Light line: today.')}${S.goals.length ? ' ' + t('Si la barre d’un objectif la dépasse, tu es en avance.', 'If a goal bar goes past it, you are ahead.') : ''}</p></section>`;
 }
 /* Trajectoire de chaque objectif : en pointillé le chemin prévu, en plein ce qui est fait */
@@ -273,7 +278,7 @@ STATS.form = () => {
   ${r.known ? '' : `<p class="dim" style="margin-top:12px">${t('Il faut environ 3 semaines de séances pour connaître ta charge habituelle. D’ici là, fie-toi d’abord à tes sensations.', 'It takes about 3 weeks of sessions to learn your usual load. Until then, trust how you feel first.')}</p>`}
   <section><h2>${t('Semaine légère', 'Light week')}</h2><p class="dim" style="margin-bottom:14px">${left ? t(`En cours, encore ${pl(left, 'jour', 'jours')} : 40 % de séries en moins, 10 % de charge en moins. Ta série continue.`, `Running, ${pl(left, 'day', 'days')} left: 40% fewer sets, 10% less load. Your streak goes on.`) : t('Sept jours avec 40 % de séries en moins et 10 % de charge en moins. À faire toutes les 5 à 8 semaines, ou dès que la récupération baisse.', 'Seven days with 40% fewer sets and 10% less load. Do it every 5 to 8 weeks, or as soon as recovery drops.')}</p>${btn('light', left ? t('Arrêter la semaine légère', 'End the light week') : t('Lancer une semaine légère', 'Start a light week'), 'alt wide')}</section>
   <section><h2>${t('Douleurs', 'Pain')}</h2><p class="dim" style="margin-bottom:12px">${t('Les exercices qui sollicitent la zone sont remplacés tant qu’elle est cochée.', 'Exercises that load the area are replaced while it is ticked.')}</p>${painPick()}</section>
-  ${load.length > 1 ? `<section><h2>${t('Charge par semaine', 'Load per week')}</h2><p class="dim" style="margin-bottom:8px">${t('Séries pondérées par l’effort. Une hausse brusque augmente le risque de blessure.', 'Sets weighted by effort. A sudden jump raises the risk of injury.')}</p>${Chart.make(load, { w, fmt: v => `${nb(v)} points`, tick: nb, label: t('Charge par semaine', 'Load per week'), bars: true, note: t('La semaine en cours est en plus clair.', 'The current week is lighter.') })}</section>` : ''}
+  ${load.length > 1 ? `<section><h2>${t('Charge par semaine', 'Load per week')}</h2><p class="dim" style="margin-bottom:8px">${t('Séries et minutes de cardio, pondérées par l’effort. Une hausse brusque augmente le risque de blessure.', 'Sets and cardio minutes, weighted by effort. A sudden jump raises the risk of injury.')}</p>${Chart.make(load, { w, fmt: v => `${nb(v)} points`, tick: nb, label: t('Charge par semaine', 'Load per week'), bars: true, note: t('La semaine en cours est en plus clair.', 'The current week is lighter.') })}</section>` : ''}
   ${warm.length ? `<section><h2>${t('Muscles encore fatigués', 'Muscles still tired')}</h2><ul class="mus">${warm.map(m => `<li><span>${tr(MUSCLE[m].n)}</span>${bar(1 - h[m])}<span class="dim small">${Math.round((1 - h[m]) * 100)}${t(' %', '%')}</span></li>`).join('')}</ul></section>` : ''}
   <p class="dim small" style="margin-top:28px">${t('Ce score est une estimation tirée de tes séances et de tes réponses. Il ne remplace pas l’avis d’un médecin ou d’un kiné.', 'This score is an estimate based on your sessions and answers. It does not replace a doctor or physiotherapist.')}</p>`;
 };
@@ -312,17 +317,17 @@ STATS.curves = () => {
 
 STATS.log = () => {
   const today = iso(), start = addDays(monday(today), -77), by = {}, heat = heatMap(), lv = muscleState();
-  S.sessions.forEach(s => { by[s.date] = (by[s.date] || 0) + s.ex.reduce((n, e) => n + e.sets.length, 0); });
-  const ramp = ['#3F2A93', '#A3248F', '#E84A4A', '#FF8A3A'], cells = Array.from({ length: 84 }, (_, i) => { const d = addDays(start, i), n = by[d]; return `<i class="${d > today ? 'future' : ''} ${d === today ? 'today' : ''}" ${n ? `style="background:${ramp[Math.min(3, Math.floor(Math.max(0, n - 3) / 5))]}" title="${d} : ${n}"` : ''}></i>`; }).join('');
+  const run = {}; S.sessions.forEach(s => { const n = s.ex.reduce((n, e) => n + e.sets.length, 0); if (n) by[s.date] = (by[s.date] || 0) + n; if (s.cardio) run[s.date] = (run[s.date] || 0) + Math.round(s.cardio.s / 60); });
+  const ramp = ['#3F2A93', '#A3248F', '#E84A4A', '#FF8A3A'], cells = Array.from({ length: 84 }, (_, i) => { const d = addDays(start, i), n = by[d]; return `<i class="${d > today ? 'future' : ''} ${d === today ? 'today' : ''} ${run[d] ? n ? 'both' : 'run' : ''}" ${n ? `style="background-color:${ramp[Math.min(3, Math.floor(Math.max(0, n - 3) / 5))]}"` : ''} ${n || run[d] ? `title="${d} : ${[n ? t(`${n} séries`, `${n} sets`) : '', run[d] ? `cardio ${run[d]} min` : ''].filter(Boolean).join(', ')}"` : ''}></i>`; }).join('');
   const recs = [...new Set(S.sessions.slice().reverse().flatMap(s => s.ex.map(e => e.id)))].map(id => ({ id, b: bestOf(id) })).filter(r => r.b);
   const recList = l => `<ul class="exos">${l.map(r => `<li><b>${tr(EXO[r.id].n)}</b><span class="q">${setText(r.id, r.b.set)}</span></li>`).join('')}</ul>`;
   const kgs = tonnage();
   return `<div class="facts" style="margin-top:0"><div><b class="num">${nb(S.sessions.length)}</b><span>${t('séances', 'sessions')}</span></div><div><b class="num">${nb(S.streak.best)}</b><span>${t('meilleure série', 'best streak')}</span></div><div><b class="num">${kgs >= 1e4 ? (kgs / 1000).toLocaleString(LANG === 'en' ? 'en-GB' : 'fr-FR', { maximumFractionDigits: 1 }) : nb(kgs)}</b><span>${kgs >= 1e4 ? t('tonnes soulevées', 'tonnes lifted') : t('kg soulevés', 'kg lifted')}</span></div></div>
-  <section><h2>${t('12 dernières semaines', 'Last 12 weeks')}</h2><div class="grid" role="img" aria-label="${t('Séances par jour sur 12 semaines', 'Sessions per day over 12 weeks')}">${cells}</div></section>
+  <section><h2>${t('12 dernières semaines', 'Last 12 weeks')}</h2><div class="grid" role="img" aria-label="${t('Séances par jour sur 12 semaines', 'Sessions per day over 12 weeks')}">${cells}</div>${Object.keys(run).length ? `<p class="wkey small" style="margin-top:12px"><span><i class="done"></i>${t('Muscu', 'Lifting')}</span><span><i class="run done"></i>Cardio</span></p>` : ''}</section>
   <section><h2>${t('Niveau des muscles', 'Muscle levels')}</h2><p class="dim" style="margin:-6px 0 10px">${t('De 1 à 20. Ça monte vite au début, puis lentement, et recule après 10 jours sans travailler le muscle.', 'From 1 to 20. It rises fast at first, then slowly, and drops after 10 days without training the muscle.')}</p><ul class="mus">${ALL.slice().sort((x, y) => lv[y].x - lv[x].x).map(m => `<li><span>${tr(MUSCLE[m].n)}</span>${bar(lv[m].x)}<span class="dim small">${lv[m].lvl}${lv[m].trend < 0 ? t(', en recul', ', dropping') : (heat[m] || 0) > 0.3 ? t(', chaud', ', warm') : ''}</span></li>`).join('')}</ul></section>
   ${recs.length ? `<section><h2>${t('Records', 'Records')}</h2>${recList(recs.slice(0, 5))}${recs.length > 5 ? `<details><summary>${t('Tous les records', 'All records')}<span class="dim">${recs.length}</span></summary><div class="inner">${recList(recs.slice(5))}</div></details>` : ''}</section>` : ''}
   <section><h2>${t('Badges', 'Badges')}</h2><ul class="badges">${Object.entries(BADGES).map(([k, x]) => `<li class="${S.badges[k] ? 'on' : 'off'}"><b>${tr(x[0])}</b>${tr(x[1])}</li>`).join('')}</ul></section>
-  ${S.sessions.length ? `<section><h2>${t('Historique', 'History')}</h2>${S.sessions.map((s, i) => ({ s, i })).reverse().slice(0, 40).map(({ s, i }) => `<details><summary>${esc(Array.isArray(s.n) ? tr(s.n) : t('Séance', 'Session'))}<span class="dim">${day(s.date).toLocaleDateString(LANG === 'en' ? 'en-GB' : 'fr-FR', { day: 'numeric', month: 'short' })}, ${mins(s.dur)}</span></summary><div class="inner"><ul class="exos">${s.ex.map(e => `<li><b>${tr(EXO[e.id].n)}</b><span></span><span class="dim">${e.sets.map(k => setText(e.id, k)).join(', ')}</span></li>`).join('')}</ul>${btn('del-session', t('Supprimer cette séance', 'Delete this session'), 'txt danger small', `data-v="${i}"`)}</div></details>`).join('')}</section>` : ''}`;
+  ${S.sessions.length ? `<section><h2>${t('Historique', 'History')}</h2>${S.sessions.map((s, i) => ({ s, i })).reverse().slice(0, 40).map(({ s, i }) => `<details><summary>${esc(Array.isArray(s.n) ? tr(s.n) : t('Séance', 'Session'))}<span class="dim">${day(s.date).toLocaleDateString(LANG === 'en' ? 'en-GB' : 'fr-FR', { day: 'numeric', month: 'short' })}, ${mins(s.dur)}</span></summary><div class="inner">${s.cardio ? CardioUI.history(s) : `<ul class="exos">${s.ex.map(e => `<li><b>${tr(EXO[e.id].n)}</b><span></span><span class="dim">${e.sets.map(k => setText(e.id, k)).join(', ')}</span></li>`).join('')}</ul>`}${btn('del-session', t('Supprimer cette séance', 'Delete this session'), 'txt danger small', `data-v="${i}"`)}</div></details>`).join('')}</section>` : ''}`;
 };
 
 /* Réglages et premier lancement partagent les mêmes champs */
@@ -346,7 +351,7 @@ const field = (title, html, hint = '') => `<div class="field"><h3>${title}</h3>$
 SCREENS.prefs = () => `<h1>${t('Réglages', 'Settings')}</h1>
   ${field(t('Jours d’entraînement', 'Training days'), F.days(), t('Chaque jour coché est un rendez-vous pour ta série. Venir la veille compte aussi.', 'Each ticked day is an appointment for your streak. Coming the day before counts too.'))}
   ${field(t('Heure', 'Time'), F.hour())}${field(t('Rappels', 'Reminders'), F.notif())}
-  ${field(t('Mon avatar', 'My avatar'), btn('look', t('Silhouette, corpulence, squelette', 'Figure, build, skeleton')))}
+  ${field(t('Mon avatar', 'My avatar'), btn('look', t('Silhouette, squelette, réseau cardio', 'Figure, skeleton, blood vessels')))}
   ${field(t('Poids et taille', 'Weight and height'), F.size(), t('Facultatif. Sert à estimer tes charges et à choisir des exercices adaptés, rien ne quitte l’appareil.', 'Optional. Used to estimate your loads and pick suitable exercises, nothing leaves the device.'))}
   ${field(t('Matériel', 'Equipment'), F.eq(), t('Un jeu par lieu. Le programme s’adapte dès que tu changes.', 'One set per place. The programme adapts as soon as you change it.'))}${field(t('Évolution du programme', 'Programme evolution'), F.auto())}${field(t('Durée d’une séance, en minutes', 'Session length, in minutes'), F.min())}${field(t('Niveau', 'Level'), F.lvl())}${field(t('Objectif', 'Goal'), F.goal())}
   ${field(t('Mon sport', 'My sport'), F.sport(), t('Le programme y ajoute les sauts et les muscles qui lui servent.', 'The programme adds the jumps and muscles it calls for.'))}${field(t('Avant et après la séance', 'Before and after the session'), F.extra(), t('Environ 3 minutes chacun, enchaînés par l’appli.', 'About 3 minutes each, run by the app.'))}
@@ -361,7 +366,7 @@ const shortDay = (d, o = { day: 'numeric', month: 'long' }) => new Date(d).toLoc
 const unsaved = () => S.sessions.length - (S.out.d ? Math.min(S.out.n, S.sessions.length) : 0);
 const outside = () => S.out.d ? t(`Dernier fichier sauvegardé le ${shortDay(+day(S.out.d))}.`, `Last file saved on ${shortDay(+day(S.out.d))}.`) : t('Aucun fichier sauvegardé pour l’instant.', 'No file saved yet.');
 
-Object.assign(SCREENS, Start.screens);
+Object.assign(SCREENS, Start.screens, CardioUI.screens);
 
 /* ---------- Séance ---------- */
 const curItem = () => S.active.items[S.active.cur];
@@ -424,9 +429,9 @@ function logSet() {
 }
 SCREENS.end = () => {
   const o = ui.end, l = levelOf(XP.value);
-  return `<div class="end"><p class="dim">${t(`Séance terminée, ${mins(o.dur)}`, `Session complete, ${mins(o.dur)}`)}</p><h1>${o.calm ? t('Bien étiré', 'Nicely stretched') : o.streakUp && S.streak.n > 1 ? t(`${S.streak.n} séances d’affilée`, `${S.streak.n} sessions in a row`) : t('Bien chauffé', 'Nicely heated')}</h1>
+  return `<div class="end"><p class="dim">${t(`Séance terminée, ${mins(o.dur)}`, `Session complete, ${mins(o.dur)}`)}</p><h1>${o.cardio && !(o.streakUp && S.streak.n > 1) ? t('Beau souffle', 'Good engine') : o.calm ? t('Bien étiré', 'Nicely stretched') : o.streakUp && S.streak.n > 1 ? t(`${S.streak.n} séances d’affilée`, `${S.streak.n} sessions in a row`) : t('Bien chauffé', 'Nicely heated')}</h1>
     <p style="margin-top:14px"><span class="num xp" id="xp">+${nb(o.xp)}</span> XP</p><div class="row between lv"><b id="lv" aria-live="polite">${t('Niveau', 'Level')} ${l}</b><span class="dim" id="rk">${tr(rankOf(l))}</span></div>${xpBar('big')}
-    <ul class="sum">${o.lines.map(x => `<li><span>${esc(x[0])}</span><span>+${nb(x[1])}</span></li>`).join('')}</ul>
+    ${CardioUI.summary(o)}<ul class="sum">${o.lines.map(x => `<li><span>${esc(x[0])}</span><span>+${nb(x[1])}</span></li>`).join('')}</ul>
     ${o.prs.map(p => `<p class="win"><b>${t('Record', 'Record')}</b><br>${tr(EXO[p.id].n)}, ${setText(p.id, p.set)}</p>`).join('')}${o.goals.map(g => `<p class="win"><b>${t('Objectif de 8 semaines atteint', '8-week goal reached')}</b><br>${tr(EXO[g.id].n)}, ${setText(g.id, g)}</p>`).join('')}${o.shield ? `<p class="win"><b>${t('Bouclier gagné', 'Shield earned')}</b><br>${t('Il protège ta série une fois si tu manques un jour.', 'It protects your streak once if you miss a day.')}</p>` : ''}${o.badges.map(b => `<p class="win"><b>${tr(BADGES[b][0])}</b><br>${tr(BADGES[b][1])}</p>`).join('')}
     ${o.next.length ? `<h2 style="margin-top:28px">${t('La prochaine fois', 'Next time')}</h2><ul class="sum">${o.next.map(x => `<li><span>${tr(EXO[x.id].n)}</span><span>${setText(x.id, x.s)}</span></li>`).join('')}</ul>` : ''}${(r => r.state === 'go' ? '' : `<p class="win"><b>${tr(STATE[r.state])}</b><br>${r.why[0].txt} ${r.why[0].fix}</p>`)(recovery())}
     ${o.evo && o.evo.length ? `<h2 style="margin-top:28px">${t('Ton programme a évolué', 'Your programme has evolved')}</h2>${o.evo.map(e => `<p class="win"><b>${tr(e.n)}</b><br>${tr(e.why)}</p>`).join('')}${btn('evo-undo', t('Annuler', 'Undo'), 'txt')}` : ''}
@@ -476,7 +481,7 @@ function briefSheet() {
     ${r.state === 'go' ? '' : `<h3 style="margin-bottom:8px">${meter(r)} ${tr(STATE[r.state])}</h3>${whyList(r)}`}
     <div class="row between gear"><h3>${t('Matériel : ', 'Equipment: ')}${tr(PLACES[S.prof.place]).toLowerCase()}</h3>${btn('gear', t('Changer', 'Change'), 'txt')}</div>
     ${items.length ? `<h3>${t('Guidé par l’appli', 'Guided by the app')}</h3><div style="margin:10px 0 20px">${F.extra()}</div>` : ''}
-    <h3>${t('Tes objectifs', 'Your goals')}</h3>${gone.length ? `<p class="dim small" style="margin-top:6px">${gone.some(hurts) ? t('Écarté à cause de la douleur : ', 'Left out because of pain: ') : t('Remplacé, matériel absent : ', 'Replaced, equipment missing: ')}${gone.map(id => tr(EXO[id].n)).join(', ')}.</p>` : ''}${items.length ? aimList(items, 'brief') : `<p class="dim" style="margin-top:8px">${t('Aucun exercice de cette séance ne ménage la zone. Fais travailler le reste du corps, ou repose-toi.', 'No exercise in this session spares the area. Train the rest of your body, or rest.')}</p>${btn('spare', t('Séance sur les autres muscles', 'Session on other muscles'), 'alt wide" style="margin-top:12px')}`}`,
+    ${CardioUI.forLift(items)}<h3 class="gap">${t('Tes objectifs', 'Your goals')}</h3>${gone.length ? `<p class="dim small" style="margin-top:6px">${gone.some(hurts) ? t('Écarté à cause de la douleur : ', 'Left out because of pain: ') : t('Remplacé, matériel absent : ', 'Replaced, equipment missing: ')}${gone.map(id => tr(EXO[id].n)).join(', ')}.</p>` : ''}${items.length ? aimList(items, 'brief') : `<p class="dim" style="margin-top:8px">${t('Aucun exercice de cette séance ne ménage la zone. Fais travailler le reste du corps, ou repose-toi.', 'No exercise in this session spares the area. Train the rest of your body, or rest.')}</p>${btn('spare', t('Séance sur les autres muscles', 'Session on other muscles'), 'alt wide" style="margin-top:12px')}`}`,
     !soft ? btn('go-full', t(`Démarrer, ${estimate(all)} min`, `Start, ${estimate(all)} min`), 'go', off)
       : `<div class="stack">${rest ? btn('rest', t('Me reposer, série protégée', 'Rest, streak protected'), 'go') : btn('go-light', t(`Version allégée, ${estimate(all)} min`, `Light version, ${estimate(all)} min`), 'go', off)}<div class="row">${rest ? btn('go-light', t('Version allégée', 'Light version'), 'alt', off) : ''}${btn('go-full', t('Séance complète', 'Full session'), 'alt', off)}</div></div>`);
 }
@@ -602,9 +607,9 @@ const ACT = {
   drop() { S.active = null; save(); closeSheet(); awake(false); go('body'); },
   finish() { closeSheet(); if (!doneSets(S.active)) return; const load = loadOf(S.active.items.filter(i => i.log.length).map(i => ({ id: i.ex, sets: i.log }))); const its = S.active.items, real = its.filter(i => i.log.length && !isFlex(i.ex)); ui.end = finishSession(); ui.end.load = load; ui.end.calm = !real.length; ui.end.ms = its.some(i => isFlex(i.ex) && i.log.length && i.aux !== 'warm') ? [] : ofItems(real); XP.stop(ui.end.from); awake(false); ui.sel.clear(); ui.last = null; go('end'); countUp(); if (body) { body.scan(); body.whole(0.25); body.gesture('win'); } beep([523, 659]); buzz([60, 40, 60, 40, 200]); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); }
 };
-Object.assign(ACT, Start.acts);
+Object.assign(ACT, Start.acts, CardioUI.acts);
 const kgx = n => n.toLocaleString(LANG === 'en' ? 'en-GB' : 'fr-FR', { maximumFractionDigits: 2 });
-function begin(n, items, idx = null) { closeSheet(); unpeek(); wakeAudio(); startSession(n, items, idx); ui.dial = null; go('run'); awake(true); if (body) body.scan(); Tour.start('run'); }
+function begin(n, items, idx = null) { if (S.cardio.live) return toast(t('Termine d’abord ta séance cardio en cours', 'Finish your current cardio session first')); closeSheet(); unpeek(); wakeAudio(); startSession(n, items, idx); ui.dial = null; go('run'); awake(true); if (body) body.scan(); Tour.start('run'); }
 
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) ACT[b.dataset.act](b.dataset.v, b); });
 document.addEventListener('input', e => { const d = e.target.dataset; if (d.set === 'test') ui.tv = { k: S.testing.at, n: Math.max(0, Math.round(+e.target.value) || 0) }; if (d.dial) dial()[d.dial] = Math.max(0, parseFloat(e.target.value) || 0); });
@@ -614,7 +619,7 @@ document.addEventListener('change', e => {
   const k = e.target.dataset.set; if (k !== 'kg' && k !== 'cm') return; const [lo, hi] = k === 'kg' ? [30, 250] : [120, 230], v = parseFloat(String(e.target.value).replace(',', '.')) || 0;
   if (v && (v < lo || v > hi)) { e.target.value = S.prof[k] || ''; return toast(t(`Entre ${lo} et ${hi}`, `Between ${lo} and ${hi}`)); } S.prof[k] = v; save(); $('#tips').innerHTML = tips();
 });
-let width = innerWidth; addEventListener('resize', () => { if (innerWidth !== width) { width = innerWidth; if (ui.screen === 'stats' && ui.stat === 'curves') keepScroll(render); } });
+let width = innerWidth; addEventListener('resize', () => { if (innerWidth !== width) { width = innerWidth; if ((ui.screen === 'stats' && ui.stat === 'curves') || (ui.screen === 'cardio' && ui.ctab === 'form')) keepScroll(render); } });
 document.addEventListener('change', e => { if (e.target.dataset.set === 'exo') { ui.exo = e.target.value; keepScroll(render); $('[data-set="exo"]').focus(); } });
 document.addEventListener('change', e => { if (e.target.dataset.set === 'hour' && /^\d\d:\d\d$/.test(e.target.value)) { S.prof.hour = e.target.value; save(); } });
 document.addEventListener('focusin', e => { if (e.target.dataset.dial) e.target.select(); });
@@ -624,7 +629,7 @@ $('#file').addEventListener('change', async e => {
 });
 /* remplace la progression actuelle, après en avoir gardé une copie */
 async function takeIn(d) {
-  const next = adopt(migrate(d)); if (S.setup) await Vault.keep('restore', S); next.setup = true; next.app = APP; S = next; save(); checkStreak(); XP.set(S.xp); closeSheet(); go('stats');
+  const next = adopt(migrate(d)); if (S.setup) await Vault.keep('restore', S); next.setup = true; next.cardio.live = null; next.app = APP; S = next; save(); checkStreak(); XP.set(S.xp); closeSheet(); go('stats');
   toast(t(`${pl(S.sessions.length, 'séance restaurée', 'séances restaurées')}`, `${pl(S.sessions.length, 'session', 'sessions')} restored`));
 }
 
@@ -636,33 +641,33 @@ function checkUpdate() { if (!reg) return; checked = Date.now(); reg.update().ca
 function applyUpdate() {
   /* séance restée ouverte : on attend que l'appli passe en arrière-plan sans chrono en cours, la séance reprend où elle en était */
   const pausedRun = ui.screen === 'run' && document.hidden && S.active && !S.active.timer;
-  if (!ui.next || (['run', 'end', 'hello', 'test'].includes(ui.screen) && !pausedRun) || sheet.open || Tour.on() || (!document.hidden && ui.sel.size) || /^(INPUT|SELECT)$/.test(document.activeElement.tagName)) return;
+  if (!ui.next || CardioUI.running() || (['run', 'end', 'hello', 'test', 'live'].includes(ui.screen) && !pausedRun) || sheet.open || Tour.on() || (!document.hidden && ui.sel.size) || /^(INPUT|SELECT)$/.test(document.activeElement.tagName)) return;
   const k = 'surchauffe.maj'; try { if (sessionStorage.getItem(k) === String(ui.next)) return; sessionStorage.setItem(k, ui.next); } catch (e) { return; }      /* un seul essai par version, pas de boucle */
   save(); location.reload();
 }
 /* après une mise à jour : on l'annonce une fois, et on propose ce qui manque au profil */
 function whatsNew() {
-  if (!S.setup || S.active || S.notice || S.app >= APP) return; const l = Object.keys(NEWS).map(Number).filter(v => v > S.app && v <= APP).flatMap(v => NEWS[v]); S.app = APP; save();
+  if (!S.setup || S.active || S.cardio.live || S.notice || S.app >= APP) return; const l = Object.keys(NEWS).map(Number).filter(v => v > S.app && v <= APP).flatMap(v => NEWS[v]); S.app = APP; save();
   if (!l.length) return toast(t('Appli mise à jour', 'App updated'));
   openSheet(t('Appli mise à jour', 'App updated'), `<div class="stack">${l.map(x => `<p>${tr(x)}</p>`).join('')}${sized() ? '' : `<p>${t('Il manque ton poids et ta taille pour estimer tes charges.', 'Your weight and height are missing to estimate your loads.')}</p>`}</div>`, `<div class="stack">${sized() ? '' : btn('size', t('Ajouter poids et taille', 'Add weight and height'), 'alt wide')}${btn('close', t('Continuer', 'Continue'), 'go')}</div>`);
 }
 /* l'appli ouverte deux fois : on suit la dernière qui a enregistré */
-addEventListener('storage', e => { if (e.key === KEY && e.newValue && !S.active) { load(); XP.set(S.xp); if (!sheet.open && ui.screen !== 'end') render(); } });
+addEventListener('storage', e => { if (e.key === KEY && e.newValue && !S.active && !S.cardio.live) { load(); XP.set(S.xp); if (!sheet.open && ui.screen !== 'end') render(); } });
 
-document.addEventListener('visibilitychange', () => { if (document.hidden) { badge(); applyUpdate(); return; } checkUpdate(); if (S.active && ui.screen === 'run') { awake(true); tick(); } else wake(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { badge(); applyUpdate(); return; } checkUpdate(); if (CardioUI.running()) { awake(true); CardioUI.tick(); } else if (S.active && ui.screen === 'run') { awake(true); tick(); } else wake(); });
 /* au retour dans l'appli : la date a pu changer */
 let seen = iso();
-function wake() { checkStreak(); if (S.notice) { const n = S.notice; S.notice = null; save(); news(n); } if (seen !== iso()) { seen = iso(); if (ui.screen !== 'run') render(); } else if (ui.screen === 'body') $('#hud').innerHTML = hud(); }
+function wake() { checkStreak(); if (S.notice) { const n = S.notice; S.notice = null; save(); news(n); } if (seen !== iso()) { seen = iso(); if (ui.screen !== 'run' && ui.screen !== 'live') render(); } else if (ui.screen === 'body') $('#hud').innerHTML = hud(); }
 function news(n) {
   if (n.k === 'shield') openSheet(t('Ta série tient', 'Your streak holds'), `<p>${t(`Tu as manqué un rendez-vous, un bouclier a pris le coup. Série : ${S.streak.n}. Il t’en reste ${S.streak.shields}.`, `You missed an appointment and a shield took the hit. Streak: ${S.streak.n}. You have ${S.streak.shields} left.`)}</p>`, btn('close', t('Compris', 'Got it'), 'go'));
   else openSheet(t(`Série arrêtée à ${n.n}`, `Streak ended at ${n.n}`), `<p>${t(`Un jour prévu est passé sans séance. Ton record reste ${S.streak.best}, et ton niveau ne bouge pas. Une séance aujourd’hui relance la série.`, `A planned day went by without a session. Your best is still ${S.streak.best} and your level does not change. One session today restarts the streak.`)}</p>`, btn('close', t('On repart', 'Start again'), 'go'));
 }
-setInterval(tick, 200); setInterval(Start.tick, 200); setInterval(() => { if (Date.now() - checked > 18e5) checkUpdate(); applyUpdate(); remind(); if (ui.screen === 'body' && !document.hidden) wake(); }, 30000);
+setInterval(tick, 200); setInterval(Start.tick, 200); setInterval(CardioUI.tick, 200); setInterval(() => { if (Date.now() - checked > 18e5) checkUpdate(); applyUpdate(); remind(); if (ui.screen === 'body' && !document.hidden) wake(); }, 30000);
 
 /* ---------- Démarrage ---------- */
 const found = load(); checkStreak(); XP.set(S.xp); if (S.setup && S.sessions.length && !S.goals.length) { refreshGoals(); save(); }
 $('#body').setAttribute('aria-label', t('Corps humain en 3D. La liste des muscles est aussi disponible en bouton.', '3D human body. The muscle list is also available as a button.'));
-ui.screen = !S.setup ? 'hello' : S.active ? 'run' : 'body'; render(); whatsNew();
+CardioUI.boot(); ui.screen = !S.setup ? 'hello' : S.cardio.live ? 'live' : S.active ? 'run' : 'body'; render(); whatsNew();
 /* sauvegarde principale absente ou illisible : on reprend la dernière copie */
 if (!found) Vault.latest().then(c => { if (!c || S.setup) return; S = adopt(migrate(JSON.parse(c.data))); save(); checkStreak(); XP.set(S.xp); go(S.active ? 'run' : 'body'); toast(t('Progression retrouvée à partir d’une copie', 'Progress recovered from a copy')); }).catch(e => console.error(e));
 requestAnimationFrame(() => setTimeout(() => {

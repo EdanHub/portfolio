@@ -161,7 +161,8 @@ function todayAim(items) {
 }
 
 /* ---------- Récupération et surmenage ---------- */
-const loadUnits = s => s.ex.reduce((n, x) => isFlex(x.id) ? n : n + x.sets.reduce((a, k) => a + [1.25, 1.1, 1, 0.8, 0.6][Math.min(4, spare(k))] * (EXO[x.id].comp ? 1.2 : 0.8), 0), 0);
+/* le cardio compte dans la même balance que la musculation */
+const loadUnits = s => Cardio.units(s) + s.ex.reduce((n, x) => isFlex(x.id) ? n : n + x.sets.reduce((a, k) => a + [1.25, 1.1, 1, 0.8, 0.6][Math.min(4, spare(k))] * (EXO[x.id].comp ? 1.2 : 0.8), 0), 0);
 const FEEL = { good: ['En forme', 'Feeling good'], tired: ['Fatigué', 'Tired'], empty: ['Vidé', 'Drained'] };
 const ZONES = {
   shoulder: { n: ['Épaule', 'Shoulder'], m: ['shoulders', 'chest'], x: ['dbextension', 'skull', 'chairdip', 'pullup', 'negpullup', 'chinup', 'deadhang', 'hangraise', 'pulldown', 'barsquat', 'ytraise', 'woodchop', 'sideplank', 'diamond', 'facepull', 'bandpull', 'birddog', 'plank', 'swing', 'burpee', 'mountain', 'medslam', 'medtwist', 'tristretch', 'inchworm', 'childpose', 'cobra', 'greatest', 'sidebend'] },
@@ -177,7 +178,7 @@ const SHOCK = ['ankle', 'knee', 'hip', 'back'], lands = id => EXO[id].imp > 0 &&
 const hurts = id => Object.keys(S.pain).some(z => ZONES[z].x.includes(id) || (SHOCK.includes(z) && lands(id)) || EXO[id].p.some(m => ZONES[z].m.includes(m)));
 const eased = () => S.light && S.light >= iso();
 function recovery() {
-  const l = inOrder().filter(lifted), now = +clock(), sum = (a, b) => l.reduce((n, s) => { const d = (now - s.at) / DAY; return d >= a && d < b ? n + loadUnits(s) : n; }, 0), why = []; let risk = 0;
+  const l = inOrder().filter(s => lifted(s) || s.cardio), now = +clock(), sum = (a, b) => l.reduce((n, s) => { const d = (now - s.at) / DAY; return d >= a && d < b ? n + loadUnits(s) : n; }, 0), why = []; let risk = 0;
   const add = (p, txt, fix) => { risk += p; why.push({ p, txt, fix }); }, age = l.length ? (now - l[0].at) / DAY : 0, week = sum(0, 7), base = age >= 21 ? sum(7, 35) / Math.min(4, (age - 7) / 7) : 0, ratio = base > 8 ? week / base : null;
   if (ratio > 1.3) add(ratio > 1.8 ? 45 : ratio > 1.5 ? 32 : 15, t(`Charge des 7 derniers jours : ${ratio.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} fois ton habitude.`, `Load over the last 7 days: ${ratio.toFixed(1)} times your usual.`), t('Reviens vers ton volume habituel, puis monte de 10 % par semaine au plus.', 'Go back to your usual volume, then add 10% a week at most.'));
   const recent = l.filter(s => now - s.at < 7 * DAY), sets = recent.flatMap(s => s.ex.flatMap(x => x.sets)), told = sets.filter(s => s.f !== undefined), zero = told.filter(s => s.f === 0).length;
@@ -187,7 +188,9 @@ function recovery() {
   /* baisse de performance : deux séances de suite sous le niveau des précédentes */
   const drops = [...new Set(recent.flatMap(s => s.ex.map(x => x.id)))].filter(id => { if (EXO[id].k) return false; const h = historyOf(id).map(x => topEst(EXO[id], x.sets)); if (h.length < 5) return false; const b = Math.max(...h.slice(-5, -2)); return h.slice(-2).every(v => v < b * 0.94); });
   if (drops.length >= 2) add(24, t(`Performances en baisse deux séances de suite : ${drops.slice(0, 2).map(id => tr(EXO[id].n).toLowerCase()).join(', ')}.`, `Performance down two sessions in a row: ${drops.slice(0, 2).map(id => tr(EXO[id].n).toLowerCase()).join(', ')}.`), t('C’est souvent un manque de récupération : sommeil et semaine légère d’abord.', 'Often a lack of recovery: sleep and a light week first.'));
-  let run = 0; for (let d = addDays(iso(), l.some(s => s.date === iso()) ? 0 : -1); l.some(s => s.date === d); d = addDays(d, -1)) run++;
+  /* une sortie courte et facile vaut un jour de repos actif */
+  const full = d => l.some(s => s.date === d && (lifted(s) || Cardio.units(s) >= 7)); let run = 0; for (let d = addDays(iso(), full(iso()) ? 0 : -1); full(d); d = addDays(d, -1)) run++;
+  const fast = recent.filter(s => Cardio.hard(s) && now - s.at < 2.2 * DAY).length; if (fast >= 2) add(16, t(`${fast} séances cardio intenses en deux jours.`, `${fast} hard cardio sessions in two days.`), t('Laisse 48 h entre deux séances dures, et remplis avec du facile.', 'Leave 48 h between hard sessions, and fill in with easy ones.'));
   if (run >= 4) add(run >= 6 ? 34 : 18, t(`${run} jours d’entraînement d’affilée.`, `${run} training days in a row.`), t('Prends au moins un jour complet de repos.', 'Take at least one full rest day.'));
   /* semaines pleines depuis la dernière semaine légère */
   let hard = 0; if (base > 8) for (let k = 0; k < 12 && age > 7 * (k + 1); k++) { if (sum(7 * k, 7 * k + 7) < base * 0.6) break; hard++; }
