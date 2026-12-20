@@ -21,7 +21,7 @@
 </head>
 <body>
 <!-- Page autonome : volontairement reliée à aucune autre page du site.
-     data.js : exercices ; core.js : règles et données ; track.js : analyse et points faibles ;
+     version.js : numéro à augmenter à chaque publication ; vault.js : copies de sécurité ; data.js : exercices ; core.js : règles et données ; track.js : analyse et points faibles ;
      coach.js : gabarit, charges, objectifs, récupération ; moves.js : mouvements animés ; body.js : corps 3D ;
      xp.js : barre d'XP ; charts.js : courbes ; app.js : écrans ; sw.js : hors ligne -->
 <div id="app" data-screen="body">
@@ -33,8 +33,10 @@
 <dialog id="sheet" tabindex="-1" aria-labelledby="sheet-title"></dialog>
 <div id="toast" role="status"></div>
 <input type="file" id="file" accept="application/json,.json" hidden>
+<script src="version.js"></script>
 <script src="data.js"></script>
 <script src="core.js"></script>
+<script src="vault.js"></script>
 <script src="track.js"></script>
 <script src="coach.js"></script>
 <script src="moves.js"></script>

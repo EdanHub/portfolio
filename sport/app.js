@@ -101,7 +101,7 @@ function aim() {
 
 /* ---------- Affichage ---------- */
 const SCREENS = {};
-function go(screen) { ui.screen = screen; render(); view.scrollTop = 0; aim(); }
+function go(screen) { ui.screen = screen; render(); view.scrollTop = 0; aim(); if (ui.next) setTimeout(applyUpdate, 0); }
 function render() {
   if (ui.screen !== 'end') XP.set(S.xp);
   app.dataset.screen = ui.screen; app.dataset.step = ui.step; over.innerHTML = '';
@@ -148,7 +148,7 @@ SCREENS.body = () => {
 
 /* en un coup d'œil : l'objectif du jour et l'état de récupération */
 const todays = d => adapt(d.items, eased()).items;
-const meter = r => `<span class="st ${r.state}">${r.score}</span>`;
+const meter = r => `<span class="st is-${r.state}">${r.score}</span>`;
 function briefLine(d) {
   const r = recovery(), it = d && !S.active ? todays(d) : [];
   return `<div class="brief">${it.length ? `<button type="button" data-act="stat-tab" data-v="goals"><span class="dim">${t('Objectif', 'Goal')}</span><b>${todayAim(it)}</b></button>` : ''}<button type="button" data-act="stat-tab" data-v="form"><span class="dim">${t('Récupération', 'Recovery')}</span><b>${meter(r)} ${tr(STATE[r.state])}</b></button></div>`;
@@ -287,8 +287,12 @@ SCREENS.prefs = () => `<h1>${t('Réglages', 'Settings')}</h1>
   ${field(t('Matériel', 'Equipment'), F.eq())}${field(t('Durée d’une séance, en minutes', 'Session length, in minutes'), F.min())}${field(t('Niveau', 'Level'), F.lvl())}${field(t('Objectif', 'Goal'), F.goal())}
   ${field(t('Pause', 'Pause'), btn('pause', S.paused ? t('Reprendre la série', 'Resume the streak') : t('Mettre la série en pause', 'Pause the streak')), t('Maladie, blessure, vacances : la série se fige et ne casse pas.', 'Illness, injury, holidays: the streak freezes and does not break.'))}
   ${field(t('Son et langue', 'Sound and language'), `<div class="opts">${opt('sound', '', S.prof.sound ? t('Son activé', 'Sound on') : t('Son coupé', 'Sound off'), S.prof.sound)}${opt('lang', 'fr', 'Français', LANG === 'fr')}${opt('lang', 'en', 'English', LANG === 'en')}</div>`)}
-  ${field(t('Données', 'Data'), `<div class="row">${btn('export', t('Sauvegarder', 'Back up'))}${btn('import', t('Restaurer', 'Restore'))}</div>${btn('wipe', t('Tout effacer', 'Erase everything'), 'txt danger')}`, t('Tout reste sur cet appareil. Sauvegarde le fichier de temps en temps : vider le navigateur efface l’historique.', 'Everything stays on this device. Save the file now and then: clearing the browser erases your history.'))}
+  ${field(t('Données', 'Data'), `<div class="stack"><div class="row">${btn('export', t('Sauvegarder', 'Back up'))}${btn('import', t('Restaurer', 'Restore'))}</div>${btn('copies', t('Copies automatiques', 'Automatic copies'), 'alt wide')}<p class="dim">${outside()} ${t(`Version ${APP}, mise à jour automatique.`, `Version ${APP}, updates automatically.`)}</p>${btn('wipe', t('Tout effacer', 'Erase everything'), 'txt danger')}</div>`, t('Tout reste sur cet appareil, et une mise à jour n’efface rien. En revanche, supprimer l’icône de l’appli ou vider le navigateur efface tout, copies comprises : garde un fichier ailleurs.', 'Everything stays on this device, and an update erases nothing. But deleting the app icon or clearing the browser erases everything, copies included: keep a file elsewhere.'))}
   <p class="dim small" style="margin-top:28px">${t('En cas de douleur ou de problème de santé, demande l’avis d’un médecin avant de t’entraîner.', 'If you have pain or a health condition, ask a doctor before training.')}</p>`;
+
+const shortDay = (d, o = { day: 'numeric', month: 'long' }) => new Date(d).toLocaleDateString(LANG === 'en' ? 'en-GB' : 'fr-FR', o);
+const unsaved = () => S.sessions.length - (S.out.d ? Math.min(S.out.n, S.sessions.length) : 0);
+const outside = () => S.out.d ? t(`Dernier fichier sauvegardé le ${shortDay(+day(S.out.d))}.`, `Last file saved on ${shortDay(+day(S.out.d))}.`) : t('Aucun fichier sauvegardé pour l’instant.', 'No file saved yet.');
 
 SCREENS.hello = () => {
   const k = ui.step, next = label => `<div style="margin-top:26px">${btn('hello-next', label, 'go')}</div>${k > 1 ? btn('hello-back', t('Retour', 'Back'), 'txt') : ''}`;
@@ -356,6 +360,7 @@ SCREENS.end = () => {
     <ul class="sum">${o.lines.map(x => `<li><span>${esc(x[0])}</span><span>+${nb(x[1])}</span></li>`).join('')}</ul>
     ${o.prs.map(p => `<p class="win"><b>${t('Record', 'Record')}</b><br>${tr(EXO[p.id].n)}, ${setText(p.id, p.set)}</p>`).join('')}${o.goals.map(g => `<p class="win"><b>${t('Objectif de 8 semaines atteint', '8-week goal reached')}</b><br>${tr(EXO[g.id].n)}, ${setText(g.id, g)}</p>`).join('')}${o.shield ? `<p class="win"><b>${t('Bouclier gagné', 'Shield earned')}</b><br>${t('Il protège ta série une fois si tu manques un jour.', 'It protects your streak once if you miss a day.')}</p>` : ''}${o.badges.map(b => `<p class="win"><b>${tr(BADGES[b][0])}</b><br>${tr(BADGES[b][1])}</p>`).join('')}
     ${o.next.length ? `<h2 style="margin-top:28px">${t('La prochaine fois', 'Next time')}</h2><ul class="sum">${o.next.map(x => `<li><span>${tr(EXO[x.id].n)}</span><span>${setText(x.id, x.s)}</span></li>`).join('')}</ul>` : ''}${(r => r.state === 'go' ? '' : `<p class="win"><b>${tr(STATE[r.state])}</b><br>${r.why[0].txt} ${r.why[0].fix}</p>`)(recovery())}
+    ${unsaved() >= 12 ? `<div class="win"><b>${t('Mets ta progression à l’abri', 'Keep your progress safe')}</b><p style="margin-bottom:12px">${t(`${unsaved()} séances n’existent que sur ce téléphone. Enregistre le fichier dans iCloud ou Drive.`, `${unsaved()} sessions exist only on this phone. Save the file to iCloud or Drive.`)}</p>${btn('export', t('Sauvegarder', 'Back up'), 'alt wide')}</div>` : ''}
     <p class="dim" style="margin:20px 0">${deadline()[0]}.</p>${btn('tab', t('Retour au corps', 'Back to the body'), 'go', 'data-v="body"')}</div>`;
 };
 /* la barre se remplit, et le personnage change sous les yeux quand un niveau est franchi */
@@ -415,8 +420,8 @@ const ask = (title, text, act, label, v = '') => openSheet(title, `<p>${text}</p
 
 function saveFile(name, text, type) {
   const blob = new Blob([text], { type }), file = new File([blob], name, { type });
-  if (coarse && navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file] }).catch(() => {});
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  if (coarse && navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file] }).then(() => true, () => false);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); return Promise.resolve(true);
 }
 /* un réglage modifié pendant qu'un programme existe : on le signale, sans rien changer d'office */
 const refit = () => { if (S.plan && ui.screen === 'prefs') toast(t('Pris en compte au prochain programme généré', 'Applies to the next programme you generate')); };
@@ -442,7 +447,7 @@ const ACT = {
   'go-full'() { begin(ui.brief.n, adapt(ui.brief.items, false).items, ui.brief.idx); }, 'go-light'() { begin(ui.brief.n, adapt(ui.brief.items, true).items, ui.brief.idx); },
   /* muscles hors de la zone douloureuse, les plus reposés d'abord */
   spare() { const h = heatMap(), idx = ui.brief.idx; let ms = ALL.filter(m => !Object.keys(S.pain).some(z => ZONES[z].m.includes(m)) && EXOS.some(e => usable(e) && e.p.includes(m) && !hurts(e.id))).sort((a, b) => (h[a] || 0) - (h[b] || 0)).slice(0, 6); if (!ms.length) return toast(t('Aucun exercice possible avec ton matériel, repose-toi', 'No exercise possible with your equipment, take a rest')); ms = ALL.filter(m => ms.includes(m)); const g = generate(ms), n = sessionName(ms); ui.brief = { n, items: g.items, idx }; briefSheet(); },
-  sex(v) { S.prof.sex = v; save(); keepScroll(render); }, size() { go('prefs'); const i = $('[data-set="kg"]'); i.scrollIntoView({ block: 'center' }); i.focus(); },
+  sex(v) { S.prof.sex = v; save(); keepScroll(render); }, size() { closeSheet(); go('prefs'); const i = $('[data-set="kg"]'); i.scrollIntoView({ block: 'center' }); i.focus(); },
   'goal-drop'(v) { S.goals = S.goals.filter(g => g.id !== v); S.noGoal[v] = 1; refreshGoals(); save(); keepScroll(render); },
   'goal-add'() { const l = [...new Set(inOrder().reverse().flatMap(s => s.ex.map(x => x.id)))].filter(id => !S.goals.some(g => g.id === id)).map(makeGoal).filter(Boolean); openSheet(t('Ajouter un objectif', 'Add a goal'), l.length ? `<ul class="exos">${l.map(g => `<li><b>${tr(EXO[g.id].n)}</b>${btn('goal-set', t('Choisir', 'Choose'), 'txt', `data-v="${g.id}"`)}<span class="dim">${setText(g.id, g)} ${t('dans 8 semaines', 'in 8 weeks')}</span></li>`).join('')}</ul>` : `<p class="dim">${t('Tous tes exercices ont déjà un objectif.', 'All your exercises already have a goal.')}</p>`); },
   'goal-set'(v) { const g = makeGoal(v); if (g) { S.goals.push(g); delete S.noGoal[v]; save(); } closeSheet(); keepScroll(render); },
@@ -477,15 +482,21 @@ const ACT = {
   async notif() { const r = await Notification.requestPermission(); keepScroll(render); if (r === 'granted') notify(t('Notifications actives', 'Notifications on'), t('On se retrouve au prochain rendez-vous.', 'See you at the next appointment.'), 'test'); },
   ics: () => saveFile(t('rappels-seances.ics', 'session-reminders.ics'), icsText(), 'text/calendar'),
   gcal: () => window.open(googleLink(), '_blank', 'noopener'),
-  export: () => saveFile(`surchauffe-${iso()}.json`, JSON.stringify(Object.assign({ app: 'surchauffe' }, S)), 'application/json'),
+  async export() { const n = S.sessions.length, ok = await saveFile(`surchauffe-${iso()}.json`, JSON.stringify(Object.assign({}, S, { app: 'surchauffe', appv: S.app })), 'application/json'); if (!ok) return; S.out = { d: iso(), n }; save(); if (ui.screen === 'prefs' || ui.screen === 'end') { keepScroll(render); toast(t('Fichier sauvegardé', 'File saved')); } },
+  async copies() {
+    const l = await Vault.list(), why = { day: '', update: t(', avant mise à jour', ', before an update'), restore: t(', avant restauration', ', before a restore') };
+    openSheet(t('Copies automatiques', 'Automatic copies'), `<p class="dim" style="margin-bottom:10px">${t('Une par jour d’utilisation, et une avant chaque mise à jour. Elles restent sur ce téléphone.', 'One per day of use, and one before each update. They stay on this phone.')}</p>${l.length ? `<ul class="exos">${l.map(c => `<li><b>${shortDay(c.at, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</b>${btn('copy-ask', t('Revenir ici', 'Go back to this'), 'txt', `data-v="${esc(c.k)}"`)}<span class="dim">${pl(c.n, t('séance', 'session'), t('séances', 'sessions'))}, ${t('niveau', 'level')} ${levelOf(c.xp)}${why[c.kind] || ''}</span></li>`).join('')}</ul>` : `<p>${t('Aucune copie pour l’instant.', 'No copy yet.')}</p>`}`);
+  },
+  async 'copy-ask'(v) { const c = (await Vault.list()).find(x => x.k === v); if (c) ask(t('Revenir à cette copie ?', 'Go back to this copy?'), t(`Elle contient ${pl(c.n, 'séance', 'séances')}, tu en as ${S.sessions.length} aujourd’hui. Ta progression actuelle est copiée avant, tu pourras y revenir.`, `It holds ${pl(c.n, 'session', 'sessions')}, you have ${S.sessions.length} today. Your current progress is copied first, so you can come back to it.`), 'copy-go', t('Revenir', 'Go back'), v); },
+  async 'copy-go'(v) { const c = (await Vault.list()).find(x => x.k === v); if (!c) return; try { await takeIn(JSON.parse(c.data)); } catch (e) { console.error(e); toast(t('Cette copie est illisible', 'This copy cannot be read')); } },
   import: () => $('#file').click(),
   wipe: () => ask(t('Tout effacer ?', 'Erase everything?'), t(`Tes ${S.sessions.length} séances, ta série et ton niveau seront perdus. C’est définitif.`, `Your ${S.sessions.length} sessions, streak and level will be lost. This cannot be undone.`), 'wipe-go', t('Effacer', 'Erase')),
-  'wipe-go'() { S = blank(); save(); closeSheet(); ui.sel.clear(); ui.step = 0; go('hello'); },
+  'wipe-go'() { Vault.clear(); localStorage.removeItem(KEY + '.illisible'); S = blank(); S.app = APP; save(); closeSheet(); ui.sel.clear(); ui.step = 0; go('hello'); },
   'del-session': v => ask(t('Supprimer la séance ?', 'Delete the session?'), t('Les records et niveaux des muscles seront recalculés. L’XP et la série ne changent pas.', 'Records and muscle levels are recalculated. XP and streak do not change.'), 'del-go', t('Supprimer', 'Delete'), v),
   'del-go'(v) { S.sessions.splice(+v, 1); S.goals = S.goals.filter(g => historyOf(g.id).length); save(); closeSheet(); keepScroll(render); },
   streak() { const s = S.streak; openSheet(s.n ? t(`Série de ${s.n}`, `Streak of ${s.n}`) : t('Ta série', 'Your streak'), `<div class="stack"><p>${t('Elle monte d’un cran à chaque jour d’entraînement et tombe si tu manques un jour prévu. Venir la veille compte.', 'It goes up with each training day and ends if you miss a planned day. Coming the day before counts.')}</p><p>${t(`Plus elle est longue, plus tu gagnes d’XP : ×${kgx(combo(s.n))} en ce moment, jusqu’à ×2.`, `The longer it is, the more XP you earn: ×${kgx(combo(s.n))} right now, up to ×2.`)}</p><p>${t(`Toutes les 5 séances, tu gagnes un bouclier (3 au maximum) qui absorbe un jour manqué. Tu en as ${s.shields}, le prochain arrive dans ${pl(5 - s.fuel, 'séance', 'séances')}.`, `Every 5 sessions you earn a shield (3 at most) that absorbs a missed day. You have ${s.shields}, the next one comes in ${pl(5 - s.fuel, 'session', 'sessions')}.`)}</p><p class="dim">${t(`Ton record : ${s.best}.`, `Your best: ${s.best}.`)}</p></div>`); },
 
-  'hello-next'() { if (ui.step < 5) { ui.step++; render(); view.scrollTop = 0; if (body) body.scan(); return; } S.setup = true; S.streak.eval = addDays(iso(), -1); save(); go('body'); if (body) body.scan(); },
+  'hello-next'() { if (ui.step < 5) { ui.step++; render(); view.scrollTop = 0; if (body) body.scan(); return; } S.setup = true; S.app = APP; S.streak.eval = addDays(iso(), -1); save(); go('body'); if (body) body.scan(); },
   'hello-back'() { ui.step--; render(); },
 
   dial(v) { const [k, n] = v.split(':'), d = dial(); d[k] = Math.max(0, Math.round((+d[k] + +n) * 100) / 100); const i = $(`[data-dial="${k}"]`); if (i) i.value = d[k]; },
@@ -519,9 +530,34 @@ document.addEventListener('change', e => { if (e.target.dataset.set === 'hour' &
 document.addEventListener('focusin', e => { if (e.target.dataset.dial) e.target.select(); });
 $('#file').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  try { const d = JSON.parse(await f.text()); if (d.app !== 'surchauffe') throw 0; delete d.app; S = adopt(d); S.setup = true; save(); checkStreak(); go('stats'); toast(t(`${S.sessions.length} séances restaurées`, `${S.sessions.length} sessions restored`)); } catch (x) { toast(t('Ce fichier n’est pas une sauvegarde de l’appli', 'This file is not a backup from this app')); }
+  try { const d = JSON.parse(await f.text()); if (d.app !== 'surchauffe') throw 0; d.app = d.appv || 0; delete d.appv; if (d.v > SAVE) return toast(t('Ce fichier vient d’une version plus récente. Ferme et rouvre l’appli, puis réessaie.', 'This file comes from a newer version. Close and reopen the app, then try again.')); await takeIn(d); S.out = { d: iso(), n: S.sessions.length }; save(); } catch (x) { toast(t('Ce fichier n’est pas une sauvegarde de l’appli', 'This file is not a backup from this app')); }
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { badge(); return; } if (S.active && ui.screen === 'run') { awake(true); tick(); } else wake(); });
+/* remplace la progression actuelle, après en avoir gardé une copie */
+async function takeIn(d) {
+  const next = adopt(migrate(d)); if (S.setup) await Vault.keep('restore', S); next.setup = true; next.app = APP; S = next; save(); checkStreak(); XP.set(S.xp); closeSheet(); go('stats');
+  toast(t(`${pl(S.sessions.length, 'séance restaurée', 'séances restaurées')}`, `${pl(S.sessions.length, 'session', 'sessions')} restored`));
+}
+
+/* ---------- Mise à jour de l'appli ----------
+   sw.js installe la nouvelle version en entier, puis la signale. On recharge à un moment calme : jamais pendant
+   une séance, un bilan, une saisie ou un panneau ouvert. La progression est enregistrée avant. */
+let reg = null, checked = 0;
+function checkUpdate() { if (!reg) return; checked = Date.now(); reg.update().catch(() => {}); const c = navigator.serviceWorker.controller; if (c) c.postMessage('version'); }
+function applyUpdate() {
+  if (!ui.next || ['run', 'end', 'hello'].includes(ui.screen) || sheet.open || (!document.hidden && ui.sel.size) || /^(INPUT|SELECT)$/.test(document.activeElement.tagName)) return;
+  const k = 'surchauffe.maj'; try { if (sessionStorage.getItem(k) === String(ui.next)) return; sessionStorage.setItem(k, ui.next); } catch (e) { return; }      /* un seul essai par version, pas de boucle */
+  save(); location.reload();
+}
+/* après une mise à jour : on l'annonce une fois, et on propose ce qui manque au profil */
+function whatsNew() {
+  if (!S.setup || S.active || S.notice || S.app >= APP) return; const l = Object.keys(NEWS).map(Number).filter(v => v > S.app && v <= APP).flatMap(v => NEWS[v]); S.app = APP; save();
+  if (!l.length) return toast(t('Appli mise à jour', 'App updated'));
+  openSheet(t('Appli mise à jour', 'App updated'), `<div class="stack">${l.map(x => `<p>${tr(x)}</p>`).join('')}${sized() ? '' : `<p>${t('Il manque ton poids et ta taille pour estimer tes charges.', 'Your weight and height are missing to estimate your loads.')}</p>`}</div>`, `<div class="stack">${sized() ? '' : btn('size', t('Ajouter poids et taille', 'Add weight and height'), 'alt wide')}${btn('close', t('Continuer', 'Continue'), 'go')}</div>`);
+}
+/* l'appli ouverte deux fois : on suit la dernière qui a enregistré */
+addEventListener('storage', e => { if (e.key === KEY && e.newValue && !S.active) { load(); XP.set(S.xp); if (!sheet.open && ui.screen !== 'end') render(); } });
+
+document.addEventListener('visibilitychange', () => { if (document.hidden) { badge(); applyUpdate(); return; } checkUpdate(); if (S.active && ui.screen === 'run') { awake(true); tick(); } else wake(); });
 /* au retour dans l'appli : la date a pu changer */
 let seen = iso();
 function wake() { checkStreak(); if (S.notice) { const n = S.notice; S.notice = null; save(); news(n); } if (seen !== iso()) { seen = iso(); if (ui.screen !== 'run') render(); } else if (ui.screen === 'body') $('#hud').innerHTML = hud(); }
@@ -529,15 +565,20 @@ function news(n) {
   if (n.k === 'shield') openSheet(t('Ta série tient', 'Your streak holds'), `<p>${t(`Tu as manqué un rendez-vous, un bouclier a pris le coup. Série : ${S.streak.n}. Il t’en reste ${S.streak.shields}.`, `You missed an appointment and a shield took the hit. Streak: ${S.streak.n}. You have ${S.streak.shields} left.`)}</p>`, btn('close', t('Compris', 'Got it'), 'go'));
   else openSheet(t(`Série arrêtée à ${n.n}`, `Streak ended at ${n.n}`), `<p>${t(`Un jour prévu est passé sans séance. Ton record reste ${S.streak.best}, et ton niveau ne bouge pas. Une séance aujourd’hui relance la série.`, `A planned day went by without a session. Your best is still ${S.streak.best} and your level does not change. One session today restarts the streak.`)}</p>`, btn('close', t('On repart', 'Start again'), 'go'));
 }
-setInterval(tick, 200); setInterval(() => { remind(); if (ui.screen === 'body' && !document.hidden) wake(); }, 30000);
+setInterval(tick, 200); setInterval(() => { if (Date.now() - checked > 18e5) checkUpdate(); applyUpdate(); remind(); if (ui.screen === 'body' && !document.hidden) wake(); }, 30000);
 
 /* ---------- Démarrage ---------- */
-load(); checkStreak(); XP.set(S.xp); if (S.setup && S.sessions.length && !S.goals.length) { refreshGoals(); save(); }
+const found = load(); checkStreak(); XP.set(S.xp); if (S.setup && S.sessions.length && !S.goals.length) { refreshGoals(); save(); }
 $('#body').setAttribute('aria-label', t('Corps humain en 3D. La liste des muscles est aussi disponible en bouton.', '3D human body. The muscle list is also available as a button.'));
-ui.screen = !S.setup ? 'hello' : S.active ? 'run' : 'body'; render();
+ui.screen = !S.setup ? 'hello' : S.active ? 'run' : 'body'; render(); whatsNew();
+/* sauvegarde principale absente ou illisible : on reprend la dernière copie */
+if (!found) Vault.latest().then(c => { if (!c || S.setup) return; S = adopt(migrate(JSON.parse(c.data))); save(); checkStreak(); XP.set(S.xp); go(S.active ? 'run' : 'body'); toast(t('Progression retrouvée à partir d’une copie', 'Progress recovered from a copy')); }).catch(e => console.error(e));
 requestAnimationFrame(() => setTimeout(() => {
   try { body = Body.create($('#body'), { still, onFrame: placeTags, onPick(m) { if (ui.demo || ui.screen !== 'body') return; unpeek(); ui.sel.has(m) ? ui.sel.delete(m) : ui.sel.add(m); ui.last = m; buzz(12); const x = $('.tray .opts').scrollLeft; render(); $('.tray .opts').scrollLeft = x; } }); } catch (e) { console.error(e); }
   if (!body) { $('#stage').innerHTML = `<p class="dim" style="padding:20px">${t('La 3D n’est pas disponible ici. Utilise la liste des muscles.', '3D is not available here. Use the muscle list.')}</p><div id="over" hidden></div>`; return; }
   window.body3d = body; render(); evolve(true); aim(); body.scan(); if (S.notice) wake();
 }, 30));
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn(e));
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.app > APP) { ui.next = e.data.app; applyUpdate(); } });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => { reg = r; checkUpdate(); }).catch(e => console.warn(e));
+}

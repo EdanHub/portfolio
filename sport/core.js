@@ -26,17 +26,28 @@ const WEEK = [1, 2, 3, 4, 5, 6, 0];
 const dayName = s => s === iso() ? t('aujourd’hui', 'today') : s === addDays(iso(), 1) ? t('demain', 'tomorrow') : tr(DAYS[weekday(s)]);
 
 /* ---------- Données ---------- */
-const KEY = 'surchauffe.v1';
+/* Pour qu'une mise à jour ne perde jamais rien :
+   - nouveau champ : le mettre dans blank(), adopt() le complète dans les anciennes sauvegardes ;
+   - champ qui change de forme : augmenter SAVE et ajouter la conversion dans STEPS ;
+   - exercice renommé : l'ajouter dans RENAMED. Un exercice inconnu est mis de côté, pas effacé. */
+const KEY = 'surchauffe.v1', SAVE = 2;                              /* KEY ne change jamais */
+const STEPS = { 1: () => {} };                                       /* n : convertit la forme n vers n + 1, sur place */
+const RENAMED = {};                                                  /* ancien identifiant : nouveau */
+const was = id => RENAMED[id] || id;
+function migrate(d) { if (!d || typeof d !== 'object') throw new Error('sauvegarde illisible'); for (let v = +d.v || 1; v < SAVE; v++) { STEPS[v](d); d.v = v + 1; } return d; }
 const blank = () => ({
-  v: 1, setup: false, xp: 0,
+  v: SAVE, setup: false, xp: 0, app: 0, out: { d: null, n: 0 },      /* app : dernière version vue ; out : dernière sauvegarde hors du téléphone */
   prof: { eq: [], lvl: 1, goal: 'muscle', min: 45, days: [1, 3, 5], hour: '18:30', sound: true, kg: 0, cm: 0, sex: '' },
   streak: { n: 0, best: 0, shields: 0, fuel: 0, eval: null },
   paused: false, sessions: [], plan: null, active: null, contracts: {}, badges: {}, notice: null,
   goals: [], noGoal: {}, feel: null, pain: {}, light: null, rests: {}          /* objectifs, forme du jour, douleurs, semaine légère, repos */
 });
 let S = blank();
+/* renvoie false s'il n'y a rien à lire ; une sauvegarde illisible est gardée à part, jamais écrasée */
 function load() {
-  try { const raw = localStorage.getItem(KEY); if (raw) S = adopt(JSON.parse(raw)); } catch (e) { console.error(e); }
+  let raw = null;
+  try { raw = localStorage.getItem(KEY); if (!raw) return false; const d = JSON.parse(raw); if (d && d.setup && ((+d.v || 1) < SAVE || (d.app || 0) < APP)) Vault.keep('update', d); S = adopt(migrate(d)); return true; }
+  catch (e) { console.error(e); try { if (raw) localStorage.setItem(KEY + '.illisible', raw); } catch (x) { /* plus de place */ } S = blank(); return false; }
 }
 /* complète un enregistrement ancien ou importé, et écarte ce qui n'est pas lisible */
 function adopt(d) {
@@ -44,19 +55,24 @@ function adopt(d) {
   const s = Object.assign(b, d); s.prof = Object.assign(blank().prof, d.prof); s.streak = Object.assign(blank().streak, d.streak);
   s.prof.eq = (s.prof.eq || []).filter(e => EQUIP[e]); s.prof.days = (s.prof.days || []).map(Number).filter(n => n >= 0 && n < 7);
   s.sessions = (Array.isArray(d.sessions) ? d.sessions : []).filter(x => x && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && Array.isArray(x.ex))
-    .map(x => Object.assign({}, x, { dur: +x.dur || 0, xp: +x.xp || 0, at: +x.at || +day(x.date), ex: x.ex.filter(e => EXO[e.id]).map(e => ({ id: e.id, sets: (e.sets || []).map(cleanSet) })) }));
+    .map(x => Object.assign({}, x, { dur: +x.dur || 0, xp: +x.xp || 0, at: +x.at || +day(x.date), prs: (x.prs || []).map(was) }, sortOut([...x.ex, ...(x.aside || [])])));
   const isDay = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d), dated = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(x => isDay(x[0])));
   s.prof.kg = +s.prof.kg || 0; s.prof.cm = +s.prof.cm || 0; if (!['m', 'f'].includes(s.prof.sex)) s.prof.sex = '';
-  s.goals = (Array.isArray(d.goals) ? d.goals : []).filter(g => g && EXO[g.id] && isDay(g.start) && isDay(g.end) && g.r > 0); s.noGoal = Object.assign({}, d.noGoal); s.rests = dated(d.rests);
+  s.out = Object.assign(blank().out, d.out); s.app = +s.app || 0;
+  s.goals = (Array.isArray(d.goals) ? d.goals : []).map(g => g && Object.assign(g, { id: was(g.id) })).filter(g => g && EXO[g.id] && isDay(g.start) && isDay(g.end) && g.r > 0); s.noGoal = Object.assign({}, d.noGoal); s.rests = dated(d.rests);
   s.pain = Object.fromEntries(Object.entries(Object.assign({}, d.pain)).filter(([z, x]) => ZONES[z] && isDay(x))); s.light = isDay(d.light) ? d.light : null; s.feel = d.feel && FEEL[d.feel.v] ? d.feel : null;
-  if (s.plan && !(Array.isArray(s.plan.days) && s.plan.days.length && s.plan.days.every(x => Array.isArray(x.items) && x.items.every(i => EXO[i.ex])))) s.plan = null;
-  if (s.active && !(Array.isArray(s.active.items) && s.active.items.length && s.active.items.every(i => EXO[i.ex] && Array.isArray(i.log)))) s.active = null;
+  /* on ne retire que les exercices disparus, le reste du programme et de la séance en cours est gardé */
+  const known = l => (Array.isArray(l) ? l : []).filter(i => i && EXO[was(i.ex)]).map(i => Object.assign(i, { ex: was(i.ex) }));
+  if (s.plan) { const p = s.plan; p.days = (Array.isArray(p.days) ? p.days : []).map(x => Object.assign({}, x, { items: known(x && x.items) })).filter(x => x.items.length); p.muscles = (p.muscles || ALL).filter(m => MUSCLE[m]); if (p.days.length) p.idx = (+p.idx || 0) % p.days.length; else s.plan = null; }
+  if (s.active) { const a = s.active; a.items = known(a.items).filter(i => Array.isArray(i.log)); if (a.items.length) a.cur = Math.max(0, Math.min(+a.cur || 0, a.items.length - 1)); else s.active = null; }
   s.xp = +s.xp || 0; return s;
 }
 /* f : reps qu'il restait en réserve, absent si non noté */
-const cleanSet = k => Object.assign({ w: +k.w || 0, r: +k.r || 0 }, k.f >= 0 && k.f <= 4 ? { f: +k.f } : {});
+const cleanSet = k => { const s = Object.assign({}, k, { w: +k.w || 0, r: +k.r || 0 }); if (!(k.f >= 0 && k.f <= 4)) delete s.f; return s; };
+/* exercices connus d'un côté, inconnus de cette version de l'autre (aside) */
+function sortOut(l) { const ex = [], aside = []; l.forEach(e => { if (!e) return; const id = was(e.id); if (EXO[id]) ex.push({ id, sets: (e.sets || []).map(cleanSet) }); else aside.push(e); }); return { ex, aside: aside.length ? aside : undefined }; }
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(S)); return true; } catch (e) { console.error(e); return false; }
+  try { localStorage.setItem(KEY, JSON.stringify(S)); Vault.daily(S); return true; } catch (e) { console.error(e); return false; }
 }
 
 /* ---------- Générateur de séances ---------- */
