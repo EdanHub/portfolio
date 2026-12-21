@@ -7,8 +7,8 @@
        c: 1 = dans le repère du buste ;  e: vers où pointe le coude ou le genou ;  d: direction de la main
        f: [inclinaison, ouverture] du pied, ou 'leg' pour suivre le tibia ;  up: haussement d'épaule */
 'use strict';
-/* dx, kx : écart des épaules et des genoux par rapport à la carrure de référence, en cm ; hang : bras plus écartés au repos */
-const Rig = ({ dx = 0, kx = 0, hang = 0 } = {}) => {
+/* dx, kx : écart des épaules et des genoux par rapport à la carrure de référence, en cm ; hang : bras plus écartés au repos ; hand : taille de la main */
+const Rig = ({ dx = 0, kx = 0, hang = 0, hand = 1 } = {}) => {
   /* ---------- Calcul ---------- */
   const RAD = Math.PI / 180, add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const len = a => Math.hypot(a[0], a[1], a[2]), unit = a => mul(a, 1 / (len(a) || 1)), cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], flip = (a, i) => i ? [-a[0], a[1], a[2]] : a;
@@ -25,6 +25,8 @@ const Rig = ({ dx = 0, kx = 0, hang = 0 } = {}) => {
   const SH = [18.6 + dx, 143.5, -1.5], EL = [27.2 + dx, 117.5, -2.2], WR = [34.2 + dx, 93.5, 1.2], HA = [37.6 + dx, 80, 3], HIP = [9.2, 90, 0], KN = [10.8 + kx, 49.5, 0.8], AN = [11.6 + kx * 1.5, 9, -2];
   const ARM = { j: [SH, EL, WR], l: [len(sub(EL, SH)), len(sub(WR, EL))], bend: [0, 0, 1], grip: 7.5 }, LEG = { j: [HIP, KN, AN], l: [len(sub(KN, HIP)), len(sub(AN, KN))], bend: [0, 0, -1], grip: 0 };
   const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  /* creux du poing, depuis le poignet au repos (côté x > 0) : c'est là que se tient une poignée */
+  const HD = unit(sub(HA, WR)), PN = unit(add([-1, 0, 0], mul(HD, HD[0]))), GRIP = add(mul(HD, 8.7 * hand), mul(PN, 2.4 * hand));
 
   /* attache chaque point de la surface aux os voisins : 4 os au plus, puis adoucissement de proche en proche */
   /* limb : pour chaque point, positif s'il est plus près du bras que du tronc */
@@ -77,7 +79,7 @@ const Rig = ({ dx = 0, kx = 0, hang = 0 } = {}) => {
       /* l'épaule monte avec le bras */
       let L = limb(ARM, i, sh0, Rc, A, Rc); const high = Math.max(0, dot(unit(sub(L.mid, sh0)), Rc[1])) * 5 + (A.up || 0), sh = add(sh0, app(Rc, flip([-high * 0.25, high, 0], i))); if (high > 0.01) L = limb(ARM, i, sh, Rc, A, Rc);
       let Rh2 = L.R2; const h0 = unit(app(L.R2, sub(flip(HA, i), flip(WR, i)))); let hd = L.f; if (A.d) { hd = unit(A.c ? app(Rc, flip(A.d, i)) : flip(A.d, i)); Rh2 = mm(swing(h0, hd), L.R2); }
-      put(4 + i, L.R1, sh, L.j[0]); put(6 + i, L.R2, L.mid, L.j[1]); put(8 + i, Rh2, L.end, L.j[2]); J.sh[i] = sh; J.el[i] = L.mid; J.hand[i] = add(L.end, mul(hd, ARM.grip));
+      put(4 + i, L.R1, sh, L.j[0]); put(6 + i, L.R2, L.mid, L.j[1]); put(8 + i, Rh2, L.end, L.j[2]); J.sh[i] = sh; J.el[i] = L.mid; J.hand[i] = add(L.end, app(Rh2, flip(GRIP, i)));
       const hip = add(pose.p, app(Rp, sub(flip(HIP, i), PEL))), G = limb(LEG, i, hip, Rp, F, Rp), ff = F.f || [0, 8], Rf = ff === 'leg' ? G.R2 : rot(ff[0], i ? -ff[1] : ff[1]);
       put(10 + i, G.R1, hip, G.j[0]); put(12 + i, G.R2, G.mid, G.j[1]); put(14 + i, Rf, G.end, G.j[2]); J.foot[i] = G.end; J.knee[i] = G.mid;
     }
@@ -317,39 +319,63 @@ const Rig = ({ dx = 0, kx = 0, hang = 0 } = {}) => {
   function clockOf(d, s, still) {
     if (d.hold) return { t: still ? 0 : 0.5 + 0.5 * Math.sin(s * 1.6), k: 0, e: 0.85 };
     if (d.loop) { const t = still ? 0.2 : (s / d.loop) % 1; return { t, k: d.at && t >= d.at ? 1 : 0, e: 0.85 }; }
-    const slow = d.slow || 1, ecc = (d.fast ? 0.8 : 2.1) * slow, con = d.fast ? 0.6 : 1.15, a = d.con ? con : ecc, b = d.con ? ecc : con, rest = 0.4, T = a + b + rest * 2, x = s % T, ez = v => v * v * (3 - 2 * v);
+    const slow = d.slow || 1, ecc = (d.fast ? 0.8 : 2.1) * slow, con = d.fast ? 0.6 : 1.15, a = d.con ? con : ecc, b = d.con ? ecc : con, rest = 0.4, T = a + b + rest * 2, x = s % T;
+    /* effort : on accélère puis on freine en fin de course ; retour : vitesse régulière, départ et arrivée en douceur */
+    const push = v => v < 0.5 ? 4 * v * v * v : 1 - 4 * (1 - v) ** 3, brake = v => v - Math.sin(2 * Math.PI * v) / (2 * Math.PI), ea = d.con ? push : brake, eb = d.con ? brake : push;
     if (still) return { t: x < T / 2 ? 0 : 1, k: x < T / 2 ? 1 : 0, e: 0.8 };
-    const t = x < a ? ez(x / a) : x < a + rest ? 1 : x < a + rest + b ? 1 - ez((x - a - rest) / b) : 0, k = x < a + rest * 0.6 ? 0 : x < T - rest * 0.4 ? 1 : 0; return { t, k, e: (k === 0) === !!d.con ? 1 : 0.6 };
+    const t = x < a ? ea(x / a) : x < a + rest ? 1 : x < a + rest + b ? 1 - eb((x - a - rest) / b) : 0, k = x < a + rest * 0.6 ? 0 : x < T - rest * 0.4 ? 1 : 0; return { t, k, e: (k === 0) === !!d.con ? 1 : 0.6 };
   }
-  /* ---------- Au repos : le personnage vit ----------
-     Il respire, change de jambe d'appui, regarde autour de lui et fait un geste de temps en temps.
-     Un geste dure d secondes ; f(q, k) reçoit l'avancée q (0 à 1) et son intensité k (monte puis redescend).
-     L, R : bras gauche et droit [bras, avant-bras] ; n, ny, nz : tête ; s : dos ; y, x : bassin ; up : épaules */
-  const LOOSE = [[0.25, -0.96, -0.02], [0.1, -0.95, 0.3]], HIPS = [[0.78, -0.58, -0.3], [-0.74, -0.46, 0.5]], sn = (q, n = 1) => Math.sin(q * n * 2 * Math.PI);
+  /* ---------- Au repos : le personnage vit, sans se presser ----------
+     Il respire lentement et laisse porter son poids sur une jambe puis sur l'autre : le bassin glisse et descend du côté libre, les épaules compensent,
+     les bras pendent, coudes souples, et suivent le balancement avec un temps de retard ; le regard flâne. De temps en temps, un geste tranquille.
+     Un geste dure d secondes ; f(q) reçoit l'avancée q (0 à 1), son intensité monte puis redescend.
+     L, R : bras gauche et droit [bras, avant-bras] ; n, ny, nz : tête ; s : dos ; y, x : bassin ; up : épaules ; grip : poings, de -1 (doigts tendus) à 1 (serrés) */
+  const LOOSE = [[0.24, -0.97, -0.05], [0.05, -0.9, 0.42]], HIPS = [[0.78, -0.58, -0.3], [-0.74, -0.46, 0.5]], sn = (q, n = 1) => Math.sin(q * n * 2 * Math.PI);
+  const hold = (q, a = 0.25, b = 0.75) => smooth(0, a, q) * smooth(1, b, q);
   const GESTURES = {
-    roll: { d: 3.4, f: q => ({ up: [2.6 + 2.6 * sn(q, 2), 2.6 + 2.6 * sn(q, 2)], s: [4 * Math.cos(q * 4 * Math.PI), 0, 0], n: -4 }) },
-    hand: { d: 4.4, f: q => ({ R: [[0.2, -0.86, 0.42], [-0.34, 0.42 + 0.1 * sn(q, 3), 0.84]], n: 20, ny: -16, s: [4, -5, 0] }) },
-    flex: { d: 4.2, f: q => ({ L: [[0.95, 0.1, 0.22], [-0.74 + 0.1 * sn(q, 4), 0.7, 0.16]], ny: 34, n: -2, s: [0, 8, -3] }) },
-    shake: { d: 3, f: q => ({ L: [[0.36, -0.92, 0.1], [0.3 + 0.28 * sn(q, 11), -0.9, 0.28]], R: [[0.36, -0.92, 0.1], [0.3 - 0.28 * sn(q, 11), -0.9, 0.28]], y: -1.6 * Math.abs(sn(q, 5)), s: [3, 0, 3 * sn(q, 5)] }) },
-    neck: { d: 4.4, f: q => ({ nz: 17 * sn(q, 1), n: 9 * Math.cos(q * 2 * Math.PI) - 4, up: [1, 1] }) },
-    guard: { d: 4.4, f: q => { const jab = (a, b) => Math.max(0, Math.sin(Math.max(0, Math.min(1, (q - a) / (b - a))) * Math.PI)), l = jab(0.34, 0.46), r = jab(0.5, 0.64), arm = j => [[0.34 * (1 - j), -0.8 + 0.78 * j, 0.5 + 0.5 * j], [-0.2 + 0.1 * j, 0.78 * (1 - j) - 0.02, 0.46 + 0.5 * j]]; return { L: arm(l), R: arm(r), y: -3 + 1.1 * sn(q, 7), x: 1.6 * sn(q, 3.5), s: [9, -16 * l + 18 * r, 0], n: -7, up: [2, 2] }; } },
-    wave: { d: 3.4, f: q => ({ R: [[0.78, -0.3, 0.5], [0.16 + 0.34 * sn(q, 4), 0.94, 0.26]], nz: -5, ny: -6, s: [0, 0, -2] }) },
-    win: { d: 3.8, f: q => ({ L: [[0.96, 0.12 + 0.06 * sn(q, 4), 0.16], [-0.72, 0.7, 0.12]], R: [[0.96, 0.12 + 0.06 * sn(q, 4), 0.16], [-0.72, 0.7, 0.12]], y: -1 + 0.9 * sn(q, 4), n: -9, s: [-5, 0, 0] }) }
+    roll: { d: 4.6, f: q => ({ up: [1.8 + 1.8 * sn(q, 2), 1.8 + 1.8 * sn(q - 0.06, 2)], s: [2.5 * Math.cos(q * 4 * Math.PI), 0, 0], n: -3, nz: 3 * sn(q, 1) }) },
+    hand: { d: 5.4, f: q => ({ R: [[0.2, -0.86, 0.42], [-0.34, 0.42 + 0.06 * sn(q, 2), 0.84]], n: 18, ny: -14, nz: -4, s: [3, -4, 0], grip: [0, -0.5 + 0.9 * hold(q, 0.5, 0.62)] }) },
+    flex: { d: 5, f: q => ({ L: [[0.95, 0.1, 0.22], [-0.74 + 0.06 * sn(q, 2), 0.7, 0.16]], ny: 30, n: -2, s: [0, 7, -3], grip: [1, 0] }) },
+    shake: { d: 3.4, f: q => ({ L: [[0.36, -0.92, 0.1], [0.3 + 0.22 * sn(q, 8), -0.9, 0.28]], R: [[0.36, -0.92, 0.1], [0.3 - 0.22 * sn(q, 8), -0.9, 0.28]], y: -1.2 * Math.abs(sn(q, 4)), s: [3, 0, 2.4 * sn(q, 4)], grip: [-0.6, -0.6] }) },
+    neck: { d: 5.6, f: q => ({ nz: 15 * sn(q, 1), n: 8 * Math.cos(q * 2 * Math.PI) - 3, up: [0.8, 0.8], s: [0, 0, -3 * sn(q, 1)] }) },
+    guard: { d: 4.4, f: q => { const jab = (a, b) => Math.max(0, Math.sin(Math.max(0, Math.min(1, (q - a) / (b - a))) * Math.PI)), l = jab(0.34, 0.46), r = jab(0.5, 0.64), arm = j => [[0.34 * (1 - j), -0.8 + 0.78 * j, 0.5 + 0.5 * j], [-0.2 + 0.1 * j, 0.78 * (1 - j) - 0.02, 0.46 + 0.5 * j]]; return { L: arm(l), R: arm(r), y: -3 + 1.1 * sn(q, 7), x: 1.6 * sn(q, 3.5), s: [9, -16 * l + 18 * r, 0], n: -7, up: [2, 2], grip: [1, 1] }; } },
+    wave: { d: 3.4, f: q => ({ R: [[0.78, -0.3, 0.5], [0.16 + 0.34 * sn(q, 4), 0.94, 0.26]], nz: -5, ny: -6, s: [0, 0, -2], grip: [0, -0.8] }) },
+    win: { d: 3.8, f: q => ({ L: [[0.96, 0.12 + 0.06 * sn(q, 4), 0.16], [-0.72, 0.7, 0.12]], R: [[0.96, 0.12 + 0.06 * sn(q, 4), 0.16], [-0.72, 0.7, 0.12]], y: -1 + 0.9 * sn(q, 4), n: -9, s: [-5, 0, 0], grip: [1, 1] }) },
+    /* étirement lent, bras au-dessus de la tête, puis on relâche */
+    stretch: { d: 6.4, f: q => { const k = hold(q, 0.35, 0.7); return { L: [[0.3, 0.95, -0.05], [-0.2, 0.98, 0]], R: [[0.3, 0.95, -0.05], [-0.2, 0.98, 0]], s: [-7 * k, 0, 2 * sn(q, 1)], n: -12 * k, y: 0.8 * k, up: [3, 3], grip: [-0.7, -0.7] }; } },
+    /* regard par-dessus l'épaule */
+    look: { d: 5.6, f: q => ({ s: [0, 13 * hold(q, 0.3, 0.7), 0], ny: 48 * hold(q, 0.3, 0.7), n: 3, nz: -2 }) },
+    /* une main qui masse la nuque, tête penchée */
+    nape: { d: 6, f: q => ({ R: [[0.48, 0.8, -0.37], [-0.9, -0.4 + 0.08 * sn(q, 3), 0.15]], n: 10 + 4 * sn(q, 3), nz: -9, ny: -6, s: [3, -3, -2], up: [0, 1.5], grip: [0, -0.3] }) },
+    /* bras croisés, posé */
+    cross: { d: 7.2, f: q => ({ L: [[0.02, -0.9, 0.44], [-0.95, 0.2, 0.25]], R: [[0.02, -0.92, 0.4], [-0.96, 0.08, 0.28]], s: [-1.5, 0, 0], n: 2 + 2 * sn(q, 1), ny: 8 * sn(q, 1), up: [1, 1], grip: [0.4, 0.4] }) }
   };
   /* o : s temps, b phase de la respiration, tired 0 à 1, hips mains sur les hanches 0 à 1, spin élan quand on le fait tourner,
      look [tête bas, tête côté], g { k nom du geste, q avancée } */
   function idle({ s, b, tired = 0, hips = 0, spin = 0, look = [0, 0], g = null }) {
-    const br = Math.sin(b), side = Math.tanh(2.6 * Math.sin(s * 0.36)), mix = (a, c, k) => a.map((v, i) => v + (c[i] - v) * k), w2 = Math.sin(s * 0.83 + 1.3), w3 = Math.sin(s * 0.37);
-    const G = g && GESTURES[g.k], q = G ? g.q : 0, k = G ? smooth(0, 0.16, q) * smooth(1, 0.82, q) : 0, v = G ? G.f(q) : {}, gs = v.s || [0, 0, 0], up = v.up || [0, 0];
-    const arm = i => { const m = i ? -1 : 1, h = HIPS.map((x, j) => mix(LOOSE[j], x, hips)), lag = 0.05 * Math.sin(s * 0.9 + i * 1.7) + 0.03 * br, sw = spin * 0.16, a = [[h[0][0] + Math.abs(sw) * 0.8 - m * side * 0.03, h[0][1], h[0][2] + lag + m * sw], [h[1][0] + Math.abs(sw) * 0.5, h[1][1], h[1][2] + lag * 1.6 + m * sw * 1.3]], to = i ? v.R : v.L; return { a: to ? a.map((x, j) => mix(x, to[j], k)) : a, c: 1, up: 0.8 * br * (1 + tired) - 1.6 * tired + up[i] * k }; };
+    const br = Math.sin(b), w = s * 0.2, side = Math.tanh(2.1 * Math.sin(w)), sway = 2.1 * 0.2 * Math.cos(w) * (1 - side * side), mix = (a, c, k) => a.map((v, i) => v + (c[i] - v) * k);
+    const G = g && GESTURES[g.k], q = G ? g.q : 0, k = G ? smooth(0, 0.18, q) * smooth(1, 0.8, q) : 0, v = G ? G.f(q) : {}, gs = v.s || [0, 0, 0], up = v.up || [0, 0];
+    /* regard : deux lentes dérives qui ne se répètent pas */
+    const gaze = 11 * Math.sin(s * 0.13 + 1) + 6 * Math.sin(s * 0.31 + 4), nod = 2 * Math.sin(s * 0.17) + 1.2 * Math.sin(s * 0.41 + 2);
+    const arm = i => {
+      const m = i ? -1 : 1, h = HIPS.map((x, j) => mix(LOOSE[j], x, hips)), lag = 0.035 * Math.sin(s * 0.47 + i * 1.9) + 0.025 * br - m * sway * 0.08, sw = spin * 0.16, out = Math.max(0, m * side) * 0.05;
+      const a = [[h[0][0] + Math.abs(sw) * 0.8 + out, h[0][1], h[0][2] + lag + m * sw], [h[1][0] + Math.abs(sw) * 0.5 + out * 0.6, h[1][1], h[1][2] + lag * 1.7 + m * sw * 1.3 + 0.04 * Math.sin(s * 0.29 + i * 2.3)]], to = i ? v.R : v.L;
+      return { a: to ? a.map((x, j) => mix(x, to[j], k)) : a, c: 1, up: 0.6 * br * (1 + tired) - 1.6 * tired + up[i] * k };
+    };
+    const gp = v.grip || [0, 0], grip = [0, 1].map(i => 0.12 + 0.06 * Math.sin(s * 0.37 + i * 2) + (gp[i] - 0.12) * k);
     return {
-      p: [side * 2.3 + k * (v.x || 0), 92.1 - 0.7 * tired + 0.15 * br + k * (v.y || 0), -0.6 - tired], r: [1 + 2 * tired, 3 * w3 - spin * 3, side * 2.4],
-      s: [1.5 - 1.8 * br * (1 + tired * 0.6) + 11 * tired + gs[0] * k, -4 * w3 + 2 * w2 - spin * 7 + gs[1] * k, -side * 3.4 + gs[2] * k],
-      n: 1.2 * br + 2.5 * w2 + 9 * tired + look[0] + k * (v.n || 0), ny: (9 * w3 + 7 * w2) * (1 - k) * (look[1] ? 0.3 : 1) - spin * 10 + look[1] + k * (v.ny || 0), nz: side * 1.6 + k * (v.nz || 0),
-      A: [arm(0), arm(1)], F: [{ g: [10.6 + kx * 1.5, 9, 1.4], e: [0.16, 0, 1], f: [0, 9] }, { g: [11.6 + kx * 1.5, 9, -3.6], e: [0.22, 0, 1], f: [0, 14] }]
+      p: [side * 2.9 + k * (v.x || 0), 92.1 - 0.45 * Math.abs(side) - 0.7 * tired + 0.12 * br + k * (v.y || 0), -0.6 - tired], r: [1.2 + 2 * tired, 2.6 * Math.sin(s * 0.11) - spin * 3, side * 4],
+      s: [2.6 - 1.3 * br * (1 + tired * 0.6) + 11 * tired + gs[0] * k, -2.6 * Math.sin(s * 0.17) + 1.4 * Math.sin(s * 0.29) - spin * 7 + gs[1] * k, -side * 5 + 1.2 * Math.sin(s * 0.23) + gs[2] * k],
+      n: 2.5 + 0.8 * br + nod + 9 * tired + look[0] + k * (v.n || 0), ny: gaze * (1 - k) * (look[1] ? 0.3 : 1) - spin * 10 + look[1] + k * (v.ny || 0), nz: side * 2.8 + 1.5 * Math.sin(s * 0.23) + k * (v.nz || 0),
+      A: [arm(0), arm(1)], F: [{ g: [10.6 + kx * 1.5, 9, 1.4], e: [0.16, 0, 1], f: [0, 9] }, { g: [11.6 + kx * 1.5, 9, -3.6], e: [0.22, 0, 1], f: [0, 14] }], grip
     };
   }
+  /* pendant un exercice : un peu de vie par-dessus la pose (souffle, tête qui suit le mouvement avec retard, léger balancement), pour éviter l'effet automate */
+  function soften(o, s, v = 0) {
+    const S = o.s || [0, 0, 0];
+    return Object.assign({}, o, { s: [S[0] + 0.9 * Math.sin(s * 1.05), S[1] + 1.1 * Math.sin(s * 0.47), S[2] + 0.8 * Math.sin(s * 0.39)], n: (o.n || 0) + 1.5 * Math.sin(s * 0.73) - v * 3, ny: (o.ny || 0) + 2 * Math.sin(s * 0.29), nz: (o.nz || 0) + 1.2 * Math.sin(s * 0.31) });
+  }
 
-  return { MOVES, solve, bind, clockOf, extent, idle, GESTURES, rest: () => solve({ p: PEL, A: { a: [sub(EL, SH), sub(WR, EL)] }, F: { a: [sub(KN, HIP), sub(AN, KN)], f: [0, 0] } }).M };
+  return { MOVES, solve, bind, clockOf, extent, idle, soften, GESTURES, GRIP, rest: () => solve({ p: PEL, A: { a: [sub(EL, SH), sub(WR, EL)] }, F: { a: [sub(KN, HIP), sub(AN, KN)], f: [0, 0] } }).M };
 };
 let Moves = Rig();

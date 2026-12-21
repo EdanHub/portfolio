@@ -1,7 +1,12 @@
 /* Numéro de version, lu par l'appli et par sw.js. À CHAQUE PUBLICATION : augmenter APP, sinon les téléphones
    gardent l'ancienne version. NEWS : ce qui est annoncé une fois après la mise à jour (facultatif). */
-self.APP = 12;
+self.APP = 13;
 self.NEWS = {
+  13: [
+    ['Ton double a des mains : cinq doigts, relâchés au repos, qui se referment sur les barres, les haltères et les poignées.', 'Your double has hands: five fingers, relaxed at rest, closing around bars, dumbbells and handles.'],
+    ['Au repos, il prend son temps : poids sur une jambe puis sur l’autre, bras croisés, étirement, regard qui flâne. Les exercices sont plus souples.', 'At rest, it takes its time: weight shifting from leg to leg, crossed arms, a stretch, a wandering gaze. Exercises move more smoothly.'],
+    ['Rendu plus fin : ombre dans les creux, reflets le long des fibres, genoux, chevilles et orteils dessinés, vaisseaux plus discrets. L’hologramme vacille parfois, comme un vrai signal.', 'Finer rendering: shading in the hollows, sheen along the fibres, shaped knees, ankles and toes, subtler vessels. The hologram flickers now and then, like a real signal.']
+  ],
   12: [
     ['Ton double a maintenant deux couches : les muscles, avec leurs fibres et leurs sillons, puis la peau et la graisse par-dessus, translucides.', 'Your double now has two layers: muscles, with their fibres and grooves, then see-through skin and fat on top.'],
     ['Les muscles grossissent avec leur niveau. La couche de graisse suit ta corpulence, puis ton poids quand tu le mets à jour.', 'Muscles grow with their level. The fat layer follows your build, then your weight when you update it.'],

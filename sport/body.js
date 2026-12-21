@@ -21,12 +21,12 @@ const Body = (() => {
      dx, kx : écart des épaules et des genoux ; wide, deep : largeur et épaisseur du tronc selon la hauteur ; arm, delt, leg, neck, head : grosseur ; soft : fondu entre muscles ; def : relief ; grow : effet de l'entraînement
      pad : épaisseur ajoutée par la corpulence, en cm, selon la zone ; rib, hip : largeur du squelette ; wear : 1 short, 2 short et haut */
   const SHAPES = {
-    m: { dx: 0, kx: 0, wide: [[0, 1]], deep: [[0, 1]], arm: 1, delt: 1, leg: [[0, 1]], neck: 1, head: 1, trap: 1, soft: 1, def: 1, grow: 1, rib: 1, hip: 0.96, wear: 1,
-      pad: { torso: [[86, 1.5], [98, 2.7], [108, 3], [118, 2.4], [130, 1.5], [145, 0.6]], leg: [[0, 0], [12, 0.4], [35, 0.8], [50, 0.6], [66, 1.3], [90, 1.7]], arm: 1.1, delt: 0.8, neck: 0.9, head: 0.4, belly: 1 } },
-    f: { dx: -4.8, kx: -2.2, wide: [[0, 1]], deep: [[0, 1]], arm: 1, delt: 1, leg: [[0, 1]], neck: 1, head: 1, trap: 1, soft: 1.5, def: 0.6, grow: 0.6, rib: 0.79, hip: 1, wear: 2,
-      pad: { torso: [[86, 2.2], [98, 2.3], [108, 2], [118, 1.5], [130, 1.1], [145, 0.5]], leg: [[0, 0], [12, 0.4], [35, 0.9], [50, 0.8], [66, 1.9], [90, 2.2]], arm: 1.2, delt: 0.8, neck: 0.6, head: 0.3, belly: 0.6 } },
-    n: { dx: -1.9, kx: -0.6, wide: [[88, 1.03], [98, 0.96], [112, 0.87], [125, 0.89], [150, 0.86]], deep: [[88, 1.02], [112, 0.87], [145, 0.87]], arm: 0.85, delt: 0.82, leg: [[0, 0.93], [14, 0.89], [40, 0.92], [60, 0.95], [92, 1.02]], neck: 0.86, trap: 0.8, head: 0.96, soft: 1.8, def: 0.62, grow: 0.8, rib: 0.89, hip: 0.98, wear: 2,
-      pad: { torso: [[86, 1.8], [98, 2.5], [108, 2.6], [118, 2], [130, 1.3], [145, 0.6]], leg: [[0, 0], [12, 0.4], [35, 0.8], [50, 0.7], [66, 1.6], [90, 1.9]], arm: 1.1, delt: 0.8, neck: 0.7, head: 0.35, belly: 0.8 } }
+    m: { dx: 0, kx: 0, wide: [[0, 1]], deep: [[0, 1]], arm: 1, delt: 1, hand: 1, leg: [[0, 1]], neck: 1, head: 1, trap: 1, soft: 1, def: 1, grow: 1, rib: 1, hip: 0.96, wear: 1,
+      pad: { torso: [[86, 1.5], [98, 2.7], [108, 3], [118, 2.4], [130, 1.5], [145, 0.6]], leg: [[0, 0], [12, 0.4], [35, 0.8], [50, 0.6], [66, 1.3], [90, 1.7]], arm: 1.1, delt: 0.8, neck: 0.9, head: 0.4, belly: 1, hand: 0.2 } },
+    f: { dx: -4.8, kx: -2.2, wide: [[0, 1]], deep: [[0, 1]], arm: 1, delt: 1, hand: 0.87, leg: [[0, 1]], neck: 1, head: 1, trap: 1, soft: 1.5, def: 0.6, grow: 0.6, rib: 0.79, hip: 1, wear: 2,
+      pad: { torso: [[86, 2.2], [98, 2.3], [108, 2], [118, 1.5], [130, 1.1], [145, 0.5]], leg: [[0, 0], [12, 0.4], [35, 0.9], [50, 0.8], [66, 1.9], [90, 2.2]], arm: 1.2, delt: 0.8, neck: 0.6, head: 0.3, belly: 0.6, hand: 0.22 } },
+    n: { dx: -1.9, kx: -0.6, wide: [[88, 1.03], [98, 0.96], [112, 0.87], [125, 0.89], [150, 0.86]], deep: [[88, 1.02], [112, 0.87], [145, 0.87]], arm: 0.85, delt: 0.82, hand: 0.93, leg: [[0, 0.93], [14, 0.89], [40, 0.92], [60, 0.95], [92, 1.02]], neck: 0.86, trap: 0.8, head: 0.96, soft: 1.8, def: 0.62, grow: 0.8, rib: 0.89, hip: 0.98, wear: 2,
+      pad: { torso: [[86, 1.8], [98, 2.5], [108, 2.6], [118, 2], [130, 1.3], [145, 0.6]], leg: [[0, 0], [12, 0.4], [35, 0.8], [50, 0.7], [66, 1.6], [90, 1.9]], arm: 1.1, delt: 0.8, neck: 0.7, head: 0.35, belly: 0.8, hand: 0.2 } }
   };
   /* corpulence, de 0 à 4 : épaisseur, netteté des muscles et fondu. 1 est la silhouette d'origine */
   const FAT = [{ a: -0.4, def: 1.2, soft: 0.85 }, { a: 0, def: 1, soft: 1 }, { a: 0.5, def: 0.7, soft: 1.3 }, { a: 1.1, def: 0.42, soft: 1.8 }, { a: 1.8, def: 0.2, soft: 2.3 }];
@@ -37,22 +37,73 @@ const Body = (() => {
   /* épaisseur ajoutée à une hauteur ; un corps très sec ne perd pas autant qu'un corps rond gagne */
   const pad = y => { const p = shape.pad[part]; return shape.a * (typeof p === 'number' ? p : level(p, y)); };
   /* place et grosseur d'un volume dans la silhouette choisie : [x, z, largeur, épaisseur] */
-  const fit = y => { if (part === 'torso') { const a = level(shape.wide, y), b = level(shape.deep, y); return [a, b, a, b]; } const g = part === 'arm' ? shape.arm : part === 'delt' ? shape.delt : part === 'leg' ? level(shape.leg, y) : part === 'neck' ? shape.neck : shape.head; return [1, 1, g, g, part === 'leg' ? g : 1]; };
+  const fit = y => { if (part === 'hand') return [1, 1, 1, 1, 1]; if (part === 'torso') { const a = level(shape.wide, y), b = level(shape.deep, y); return [a, b, a, b]; } const g = part === 'arm' ? shape.arm : part === 'delt' ? shape.delt : part === 'leg' ? level(shape.leg, y) : part === 'neck' ? shape.neck : shape.head; return [1, 1, g, g, part === 'leg' ? g : 1]; };
   const norm = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   /* who : nom du muscle, 'neutral' (zone sans muscle, en concurrence), null (ossature, jamais nommée) */
   const tag = who => who === null ? -1 : ID[who];
   function ell(who, c, r, k = 1.6, axis = [0, 1, 0]) {
     const Y = norm(axis), X = norm(cross(Y, [0, 0, 1])), Z = cross(X, Y);
-    const [px, pz, sx, sz, g = 1] = fit(c[1]), f = pad(c[1]); prims.push({ e: 1, arm: part === 'arm' || part === 'delt', id: tag(who), k: k * (who && who !== 'neutral' ? shape.soft : 1), c: [10 + (c[0] * px - 10) * g, c[1], c[2] * pz], r: [r[0] * sx + f, (part === 'head' ? r[1] * sx : r[1]) + f * 0.5, r[2] * sz + f], X, Y, Z });
+    const [px, pz, sx, sz, g = 1] = fit(c[1]), f = pad(c[1]); prims.push({ e: 1, arm: part === 'arm' || part === 'delt' || part === 'hand', id: tag(who), k: k * (who && who !== 'neutral' ? shape.soft : 1), c: [10 + (c[0] * px - 10) * g, c[1], c[2] * pz], r: [r[0] * sx + f, (part === 'head' ? r[1] * sx : r[1]) + f * 0.5, r[2] * sz + f], X, Y, Z });
   }
-  function cone(who, a, b, r1, r2, k = 2.5) { const [ax, az, s1] = fit(a[1]), [bx, bz, s2] = fit(b[1]); prims.push({ e: 0, arm: part === 'arm' || part === 'delt', id: tag(who), k, a: [a[0] * ax, a[1], a[2] * az], b: [b[0] * bx, b[1], b[2] * bz], r1: r1 * s1 + pad(a[1]), r2: r2 * s2 + pad(b[1]) }); }
+  function cone(who, a, b, r1, r2, k = 2.5) {
+    const [ax, az, s1] = fit(a[1]), [bx, bz, s2] = fit(b[1]), A = [a[0] * ax, a[1], a[2] * az], B = [b[0] * bx, b[1], b[2] * bz], R1 = r1 * s1 + pad(a[1]), R2 = r2 * s2 + pad(b[1]), m = Math.max(R1, R2) + 7;
+    /* boîte englobante : au-delà, le volume ne compte pas (sauf pour le calcul complet d'un point) */
+    prims.push({ e: 0, arm: part === 'arm' || part === 'delt' || part === 'hand', id: tag(who), k, a: A, b: B, r1: R1, r2: R2, lo: [0, 1, 2].map(i => Math.min(A[i], B[i]) - m), hi: [0, 1, 2].map(i => Math.max(A[i], B[i]) + m) });
+  }
   function along(who, a, b, t, off, r, k = 1.4) {
     const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     ell(who, [a[0] + d[0] * t + off[0], a[1] + d[1] * t + off[1], a[2] + d[2] * t + off[2]], r, k, [-d[0], -d[1], -d[2]]);
   }
   /* articulations au repos, les mêmes que dans moves.js */
   const joints = s => ({ SH: [18.6 + s.dx, 143.5, -1.5], EL: [27.2 + s.dx, 117.5, -2.2], WR: [34.2 + s.dx, 93.5, 1.2], HA: [37.6 + s.dx, 80, 3], HIP: [9.2, 90, 0], KN: [10.8 + s.kx, 49.5, 0.8], AN: [11.6 + s.kx * 1.5, 9, -2] });
+  /* ---------- Main ----------
+     Paume, quatre doigts en trois phalanges, pouce. Main relâchée : doigts un peu fléchis, de plus en plus vers l'auriculaire, et ouverts en éventail.
+     Repère : h le long de la main, w vers le pouce (l'avant), pn vers la paume. Chaque phalange garde son doigt (f, 1 à 5) et son rang (j) : le shader les plie pour serrer une poignée. */
+  const RAD = Math.PI / 180, HANDS = {};
+  function handOf(s) {
+    const key = s.kind + s.dx; if (HANDS[key]) return HANDS[key];
+    const { WR, HA } = joints(s), g = s.hand || 1, h = norm([HA[0] - WR[0], HA[1] - WR[1], HA[2] - WR[2]]), pn = norm([-1 + h[0] * h[0], h[1] * h[0], h[2] * h[0]]), w = cross(pn, h);
+    const at = (a, b, c) => [0, 1, 2].map(i => WR[i] + (h[i] * a + w[i] * b + pn[i] * c) * g), along = (a, b, c) => norm([0, 1, 2].map(i => h[i] * a + w[i] * b + pn[i] * c));
+    const dir = (sp, fl) => { const A = sp * RAD, C = fl * RAD; return [0, 1, 2].map(i => (h[i] * Math.cos(A) + w[i] * Math.sin(A)) * Math.cos(C) + pn[i] * Math.sin(C)); };
+    const step = (p, d, l) => p.map((v, i) => v + d[i] * l * g), R = [[1, 0.88], [0.86, 0.77], [0.76, 0.6]];
+    /* index, majeur, annulaire, auriculaire : [écart (°), place sur la largeur, recul de la jointure, longueur des phalanges, flexion cumulée (°), grosseur] */
+    const fingers = [[6, 2.75, 0.2, [4.3, 2.6, 2.1], [10, 28, 40], 1], [1.5, 0.92, 0, [4.8, 2.9, 2.25], [13, 34, 47], 1.04], [-3.5, -0.92, 0.25, [4.5, 2.8, 2.15], [16, 40, 54], 0.97], [-9, -2.7, 1, [3.6, 2.2, 1.95], [21, 47, 62], 0.85]].map(([sp, wq, back, len, fl, rf]) => {
+      const K = at(9.9 - back, wq, -0.2), J = [K], seg = []; let p = K;
+      for (let j = 0; j < 3; j++) { const q = step(p, dir(sp, fl[j]), len[j]); seg.push([p, q, R[j][0] * rf * g, R[j][1] * rf * g]); J.push(q); p = q; }
+      return { J, seg, meta: [at(1.3, wq * 0.62, 0.1), K, 1.05 * rf * g, 0.98 * rf * g], axis: norm(cross(dir(sp, 0), pn)) };
+    });
+    const td = [along(0.74, 0.6, 0.3), along(0.82, 0.36, 0.45), along(0.8, 0.16, 0.58)], tl = [4.4, 3.1, 2.7], tr = [[1.42, 1.12], [1.08, 0.98], [0.95, 0.74]], thumb = { J: [at(1.2, 1.75, 0.45)], seg: [], axis: norm(cross(td[0], along(0, -0.66, 0.75))) };
+    for (let j = 0; j < 3; j++) { const p = thumb.J[j], q = step(p, td[j], tl[j]); thumb.seg.push([p, q, tr[j][0] * g, tr[j][1] * g]); thumb.J.push(q); }
+    return (HANDS[key] = { WR, h, pn, w, g, at, td, fingers, thumb });
+  }
+  function hand() {
+    const H = handOf(shape), { at, g, h } = H, put = (f, j) => { const p = prims[prims.length - 1]; p.f = f; p.j = j; };
+    part = 'hand';
+    cone(null, at(-0.6, -1.3, -0.05), at(-0.6, 1.3, -0.05), 1.6 * g, 1.6 * g, 1.6);              /* poignet, plus large qu'épais */
+    ell('neutral', at(5, 0, 0.3), [1.05 * g, 4.5 * g, 3.7 * g], 1.2, h);                        /* paume */
+    H.fingers.forEach((F, i) => { cone('neutral', ...F.meta, 1.1); put(i + 1, -1); });        /* métacarpiens */
+    ell('neutral', at(3.2, 2.2, 0.9), [1.2 * g, 2.9 * g, 1.45 * g], 1.4, H.td[0]);             /* éminence du pouce */
+    ell('neutral', at(5.2, -2.65, 0.55), [0.95 * g, 3.5 * g, 1 * g], 1.4, h);                   /* bord de l'auriculaire */
+    H.fingers.forEach((F, i) => F.seg.forEach((s, j) => { cone('neutral', ...s, 0.45); put(i + 1, j); }));
+    H.thumb.seg.forEach((s, j) => { cone('neutral', ...s, j ? 0.5 : 1.6); put(5, j); });
+  }
+  /* genou : rotule et son tendon ; cheville : malléoles et tendon d'Achille ; pied : voûte et orteils. g : taille */
+  function knee(K, g) {
+    ell('neutral', [K[0] + 0.1, 50.8, 5.1 * g], [2.1 * g, 2.5 * g, 1.3 * g], 1.3);
+    cone(null, [K[0] + 0.2, 47.6, 5 * g], [K[0] + 0.4, 42.4, 3.9 * g], 0.95 * g, 0.8 * g, 1.3);
+  }
+  function foot(A, g, dx, fz) {
+    const x = A[0];
+    cone('neutral', [x, 12, -2], [x, 5, -2.9], 2.75 * g, 2.9 * g, 1.6);
+    ell(null, [x + 2.5 * g, 9.8, -2.3], [0.9 * g, 1.3 * g, 1.1 * g], 1); ell(null, [x - 2.2 * g, 10.8, -1.8], [0.9 * g, 1.3 * g, 1.1 * g], 1);
+    cone(null, [x + 0.1, 23, -5.4 * g], [x, 7, -5.4 * g], 1.15 * g, 1.05 * g, 1.8);
+    cone('neutral', [x, 4, -3.4], [x + dx, 2.6, fz], 3.2 * g, 2.2 * g, 2.2);
+    ell('neutral', [x + dx, 2, fz], [4.1 * g, 1.85 * g, 5 * g], 1.8, [0, 1, 0]);
+    /* orteils : le gros, puis les quatre autres, en retrait l'un de l'autre */
+    ell('neutral', [x - 1.2 * g, 1.6, fz + 5 * g], [1.35 * g, 1.2 * g, 2 * g], 0.9);
+    [[1, 4.3], [2.6, 3.6], [4, 2.7], [5.1, 1.6]].forEach(([u, v]) => ell('neutral', [x + u * g, 1.3, fz + v * g], [0.8 * g, 0.9 * g, 1.3 * g], 0.8));
+  }
   /* ventre : un volume que seule la corpulence fait apparaître */
   function belly() { const b = shape.a * shape.pad.belly; if (b > 0.2) { part = 'torso'; ell(null, [0, 104 - b * 1.5, 1.5 + b * 2.6], [8.5 + b * 1.2, 11 + b, 5 + b * 0.5], 7); } }
   /* keep : garde l'écart des épaules de la silhouette sèche, pour que la graisse se mesure autour des mêmes os */
@@ -76,19 +127,15 @@ const Body = (() => {
     cone(null, [1.8, 145.4, 2.9], [12.4, 144.6, 0.2], 0.9, 1, 3);
     part = 'arm';
     cone(null, SH, EL, 3.5, 2.6, 2.5);
-    cone(null, EL, WR, 2.7, 1.9, 2);
+    cone(null, EL, [WR[0] - 0.3, WR[1] + 1.15, WR[2] - 0.15], 2.7, 1.65, 2);
     ell('neutral', EL, [2.7, 2.9, 2.6], 1.8);
-    ell('neutral', [35.4 + D, 86.8, 1.9], [1.7, 6, 3.2], 1.8, [-0.24, 1, -0.06]);
-    ell('neutral', [37.5 + D, 78, 2.5], [1.3, 7, 2.8], 1.6, [-0.2, 1, -0.02]);
-    cone('neutral', [35 + D, 89, 4], [35.9 + D, 81.4, 7.2], 1.2, 0.9, 1.4);
+    hand();
     part = 'leg';
     cone(null, HIP, KN, 7.4, 4.3, 3);
     cone(null, KN, AN, 3.9, 2.5, 2.5);
-    ell('neutral', [KN[0], 50, 3], [3.1, 4.2, 2.6], 2.2);
-    ell('neutral', [KN[0], 49, -1.6], [3.4, 3.6, 3], 1.8);
-    cone('neutral', [AN[0], 12, -2], [AN[0], 5, -2.8], 2.5, 2.6, 1.6);
-    cone('neutral', [AN[0], 3.7, -3.2], [AN[0] + 1.6, 2.4, 11], 2.8, 1.9, 2.2);
-    ell('neutral', [AN[0] + 1.6, 1.8, 10.8], [3.5, 1.7, 4.4], 1.8);
+    ell(null, [KN[0], 50, 2.6], [2.9, 3.8, 2.4], 2.2);
+    ell(null, [KN[0], 49, -1.6], [3.4, 3.6, 3], 1.8);
+    knee(KN, 0.86); foot(AN, 0.88, 1.6, 10.8);
     part = 'torso';
     /* poitrine : une seule forme douce, comme sous un haut de sport */
     ell('chest', [6.6, 135.6, 3.4], [7, 7.4, 3.6], 3.4, [0.3, 1, 0.16]);
@@ -148,19 +195,17 @@ const Body = (() => {
   cone(null, [2, 146.4, 4.4], [17, 147, 1.4], 1.5, 1.7, 2.6);
   part = 'arm';
   cone(null, SH, EL, 4.6, 3.5, 2.5);
-  cone(null, EL, WR, 3.5, 2.5, 2);
+  cone(null, EL, [WR[0] - 0.3, WR[1] + 1.15, WR[2] - 0.15], 3.5, 2.2, 2);
   ell('neutral', EL, [3.4, 3.2, 3.2], 1.6);
-  ell('neutral', [35.6 + D, 86.6, 2], [2.2, 6.6, 4], 1.8, [-0.24, 1, -0.06]);
-  ell('neutral', [37.8 + D, 77.4, 2.6], [1.7, 7.4, 3.6], 1.6, [-0.2, 1, -0.02]);
-  cone('neutral', [35.2 + D, 89, 4.8], [36.2 + D, 80.6, 8.6], 1.5, 1.2, 1.4);
+  hand();
   part = 'leg';
   cone(null, HIP, KN, 8, 5, 3);
   cone(null, KN, AN, 4.6, 3, 2.5);
-  ell('neutral', [10.7 + K, 49.8, 3.6], [3.5, 4.4, 3], 1.8);
-  ell('neutral', [10.7 + K, 49, -2], [3.8, 3.6, 3.4], 1.6);
-  cone('neutral', [AN[0], 12, -2], [AN[0], 5, -3], 3, 3.1, 1.6);
-  cone('neutral', [AN[0], 4, -3.4], [AN[0] + 1.8, 2.6, 13], 3.3, 2.3, 2.2);
-  ell('neutral', [AN[0] + 1.8, 2, 12.6], [4.2, 1.9, 5], 1.8, [0, 1, 0]);
+  ell(null, [10.7 + K, 49.8, 3.1], [3.3, 4.2, 2.7], 1.8);
+  ell(null, [10.7 + K, 49, -2], [3.8, 3.6, 3.4], 1.6);
+  knee([10.7 + K, 49.8], 1); foot(AN, 1, 1.8, 12.6);
+  /* dentelé : quelques digitations sur le flanc, sous le pectoral */
+  [[126.5, 3.4], [122.8, 3.0], [119.2, 2.4]].forEach(([y, z], i) => ell('obliques', [13.3 - i * 0.2, y, z], [1.3, 1.9, 1.5], 0.9, [0.55, 1, 0.35]));
 
   // tronc
   part = 'torso';
@@ -209,9 +254,10 @@ const Body = (() => {
 
   const out = new Float64Array(4); /* distance, muscle, marge avec le muscle voisin, appartenance au bras (positif) ou au tronc */
   const QM = new Float64Array(16); let axp = null, axq = 1e3; /* distance à chaque muscle ; volume musculaire le plus proche, qui donne le sens des fibres */
+  let hp = null, hq = 1e3, hh = 0; /* phalange la plus proche : son doigt, et l'avancée le long de l'os */
   function field(px, py, pz, full) {
     const x = Math.abs(px); let d = 1e3, limb = 1e3, near = 1e3, core = 1e3, best = 1e3, bid = 0, second = 1e3;
-    if (full) { QM.fill(1e3); axp = null; axq = 1e3; }
+    if (full) { QM.fill(1e3); axp = null; axq = 1e3; hp = null; hq = 1e3; }
     for (let i = 0; i < prims.length; i++) {
       const p = prims[i]; let q;
       if (p.e) {
@@ -221,9 +267,11 @@ const Body = (() => {
         const k0 = Math.sqrt(a * a + b * b + c * c), k1 = Math.hypot(a / p.r[0], b / p.r[1], c / p.r[2]);
         q = k1 < 1e-6 ? -Math.min(p.r[0], p.r[1], p.r[2]) : k0 * (k0 - 1) / k1;
       } else {
+        if (!full && (x < p.lo[0] || x > p.hi[0] || py < p.lo[1] || py > p.hi[1] || pz < p.lo[2] || pz > p.hi[2])) continue;
         const bx = p.b[0] - p.a[0], by = p.b[1] - p.a[1], bz = p.b[2] - p.a[2], ax = x - p.a[0], ay = py - p.a[1], az = pz - p.a[2];
         const h = Math.max(0, Math.min(1, (ax * bx + ay * by + az * bz) / (bx * bx + by * by + bz * bz)));
         q = Math.hypot(ax - bx * h, ay - by * h, az - bz * h) - (p.r1 + (p.r2 - p.r1) * h);
+        if (full && p.f && q < hq) { hq = q; hp = p; hh = h; }
       }
       /* union adoucie ; sur un corps rond, les bras sont gardés à part */
       if (p.arm && shape.a > 0.3) { const h = Math.max(p.k - Math.abs(limb - q), 0) / p.k; limb = Math.min(limb, q) - h * h * p.k * 0.25; }
@@ -248,12 +296,11 @@ const Body = (() => {
      Deux couches sur un même maillage. Les muscles : la silhouette la plus sèche, creusée entre deux muscles voisins.
      La peau et la graisse : pour chaque point du muscle, l'épaisseur jusqu'à la surface de chaque corpulence, mesurée le long de la normale.
      Le calcul prend une à trois secondes sur téléphone : il est fait à part (bodyworker.js), puis gardé jusqu'à la prochaine mise à jour. */
-  function nets(cell) {
-    const round = shape.a > 0.6, nx = Math.ceil(44 / cell) * 2 + 1, ny = Math.ceil(185 / cell) + 1, nz = Math.ceil((round ? 46 : 36) / cell) + 1;
-    const ox = -(nx - 1) / 2 * cell, oy = -2, oz = round ? -21 : -16.5, mid = (nx - 1) / 2;
-    const F = new Float32Array(nx * ny * nz), at = (i, j, k) => i + nx * (j + ny * k);
+  /* grille [x0, y0, z0, nx, ny, nz] ; mirror : grille centrée en x, chaque moitié reprend l'autre */
+  function nets(cell, [ox, oy, oz, nx, ny, nz], mirror) {
+    const F = new Float32Array(nx * ny * nz), at = (i, j, k) => i + nx * (j + ny * k), mid = mirror ? (nx - 1) / 2 : 0;
     for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = mid; i < nx; i++) {
-      const v = field(ox + i * cell, oy + j * cell, oz + k * cell); F[at(i, j, k)] = v; F[at(nx - 1 - i, j, k)] = v;
+      const v = field(ox + i * cell, oy + j * cell, oz + k * cell); F[at(i, j, k)] = v; if (mirror) F[at(nx - 1 - i, j, k)] = v;
     }
     const cellV = new Int32Array(nx * ny * nz).fill(-1), pos = [], idx = [];
     for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
@@ -283,12 +330,60 @@ const Body = (() => {
   const isHead = (x, y) => y > 154 && Math.abs(x) < 13;
   /* sillon entre deux muscles : profondeur et largeur en cm, à corpulence la plus sèche */
   const GROOVE = 0.42, GW = 1.15, CAP = 3;
+  /* La main est maillée à part, sur une grille de 3 mm : à 1 cm, les doigts se fondraient en moufle.
+     Les deux maillages sont coupés en travers de l'avant-bras, juste avant le poignet (CUT, en cm), puis recousus bord à bord. */
+  const HC = 0.3, CUT = -1.6;
+  function handBox(H) {
+    const lo = [1e3, 1e3, 1e3], hi = [-1e3, -1e3, -1e3], add = (p, r) => p.forEach((v, i) => { lo[i] = Math.min(lo[i], v - r - 1.2); hi[i] = Math.max(hi[i], v + r + 1.2); });
+    H.fingers.forEach(F => { F.seg.forEach(s => { add(s[0], s[2]); add(s[1], s[3]); }); add(F.meta[0], F.meta[2]); }); H.thumb.seg.forEach(s => { add(s[0], s[2]); add(s[1], s[3]); });
+    [-1, 1].forEach(a => [-1, 1].forEach(b => add([0, 1, 2].map(i => H.WR[i] + H.h[i] * (CUT - 2.4) + H.w[i] * a * 3.6 + H.pn[i] * b * 3.6), 0)));
+    const o = lo.map(v => Math.floor(v / HC) * HC); return [...o, ...hi.map((v, i) => Math.ceil((v - o[i]) / HC) + 1)];
+  }
+  function join(A, M, H) {
+    const { WR, h } = H, nA = A.pos.length / 3, nM = M.pos.length / 3;
+    /* avancée le long de la main depuis le poignet ; -99 loin de la main */
+    const sOf = (P, v, far) => { const d = [Math.abs(P[v * 3]) - WR[0], P[v * 3 + 1] - WR[1], P[v * 3 + 2] - WR[2]], s = d[0] * h[0] + d[1] * h[1] + d[2] * h[2]; return Math.hypot(d[0] - h[0] * s, d[1] - h[1] * s, d[2] - h[2] * s) < far ? s : -99; };
+    const sa = Float32Array.from({ length: nA }, (_, v) => sOf(A.pos, v, 8.5)), sm = Float32Array.from({ length: nM }, (_, v) => sOf(M.pos, v, 1e3));
+    const pos = [], map = new Map(), take = (P, v, key, flip) => { let i = map.get(key); if (i === undefined) { i = pos.length / 3; map.set(key, i); pos.push(flip ? -P[v * 3] : P[v * 3], P[v * 3 + 1], P[v * 3 + 2]); } return i; };
+    const groups = [[], [], []];
+    for (let t = 0; t < A.idx.length; t += 3) { const a = A.idx[t], b = A.idx[t + 1], c = A.idx[t + 2]; if (sa[a] < CUT && sa[b] < CUT && sa[c] < CUT) groups[0].push(take(A.pos, a, a), take(A.pos, b, b), take(A.pos, c, c)); }
+    for (let t = 0; t < M.idx.length; t += 3) {
+      const a = M.idx[t], b = M.idx[t + 1], c = M.idx[t + 2]; if (!(sm[a] >= CUT && sm[b] >= CUT && sm[c] >= CUT)) continue;
+      groups[1].push(take(M.pos, a, nA + a), take(M.pos, b, nA + b), take(M.pos, c, nA + c)); groups[2].push(take(M.pos, a, nA + nM + a, 1), take(M.pos, c, nA + nM + c, 1), take(M.pos, b, nA + nM + b, 1));
+    }
+    /* bords : arêtes d'un seul triangle, enchaînées en boucles */
+    const loops = I => {
+      const seen = new Map(), key = (a, b) => a < b ? a * 4194304 + b : b * 4194304 + a;
+      for (let t = 0; t < I.length; t += 3) for (let e = 0; e < 3; e++) { const a = I[t + e], b = I[t + (e + 1) % 3], k = key(a, b), x = seen.get(k); x ? x.n++ : seen.set(k, { a, b, n: 1 }); }
+      const next = new Map(); for (const x of seen.values()) if (x.n === 1) { if (next.has(x.a)) throw new Error('bord'); next.set(x.a, x.b); }
+      const out = []; for (const s of next.keys()) { if (out.some(l => l.has(s))) continue; const l = [s], set = new Set(l); let v = next.get(s); while (v !== s) { if (v === undefined || set.has(v)) throw new Error('bord'); l.push(v); set.add(v); v = next.get(v); } l.set = set; l.has = x => set.has(x); out.push(l); }
+      return out;
+    };
+    const idx = groups[0].concat(groups[1], groups[2]), lA = loops(groups[0]), lM = [loops(groups[1]), loops(groups[2])];
+    /* deux bords du même côté : on avance autour de l'avant-bras, en reliant à chaque pas le sommet le moins avancé */
+    [1, -1].forEach((sg, q) => {
+      const La = lA.filter(l => pos[l[0] * 3] * sg > 0), Lb = lM[q]; if (La.length !== 1 || Lb.length !== 1) throw new Error('bord');
+      const a = La[0].slice(), b = Lb[0].slice(), ax = [h[0] * sg, h[1], h[2]], e1 = [H.pn[0] * sg, H.pn[1], H.pn[2]], e2 = cross(ax, e1), P = i => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]];
+      const c = [0, 0, 0]; a.concat(b).forEach(i => P(i).forEach((v, j) => { c[j] += v / (a.length + b.length); }));
+      const ang = i => { const p = P(i), d = [p[0] - c[0], p[1] - c[1], p[2] - c[2]]; return Math.atan2(d[0] * e2[0] + d[1] * e2[1] + d[2] * e2[2], d[0] * e1[0] + d[1] * e1[1] + d[2] * e1[2]); };
+      const wrap = x => x - 2 * Math.PI * Math.round(x / (2 * Math.PI)), turn = L => L.reduce((s, v, i) => s + wrap(ang(L[(i + 1) % L.length]) - ang(v)), 0);
+      const order = L => { if (turn(L) < 0) L.reverse(); let m = 0; L.forEach((v, i) => { if (ang(v) < ang(L[m])) m = i; }); const R = L.slice(m).concat(L.slice(0, m)), t = [ang(R[0])]; for (let i = 1; i < R.length; i++) t.push(t[i - 1] + ((ang(R[i]) - ang(R[i - 1]) + 4 * Math.PI) % (2 * Math.PI))); return { R, t: i => i < R.length ? t[i] : t[i - R.length] + 2 * Math.PI }; };
+      const A2 = order(a), B2 = order(b), nA2 = A2.R.length, nB2 = B2.R.length;
+      const tri = (x, y, z) => { const p = P(x), u = P(y), w = P(z), n = cross([u[0] - p[0], u[1] - p[1], u[2] - p[2]], [w[0] - p[0], w[1] - p[1], w[2] - p[2]]), m = [(p[0] + u[0] + w[0]) / 3 - c[0], (p[1] + u[1] + w[1]) / 3 - c[1], (p[2] + u[2] + w[2]) / 3 - c[2]], s = m[0] * ax[0] + m[1] * ax[1] + m[2] * ax[2], r = [m[0] - ax[0] * s, m[1] - ax[1] * s, m[2] - ax[2] * s]; n[0] * r[0] + n[1] * r[1] + n[2] * r[2] < 0 ? idx.push(x, z, y) : idx.push(x, y, z); };
+      let i = 0, j = 0;
+      while (i < nA2 || j < nB2) { if (j >= nB2 || (i < nA2 && A2.t(i + 1) <= B2.t(j + 1))) { tri(A2.R[i % nA2], A2.R[(i + 1) % nA2], B2.R[j % nB2]); i++; } else { tri(A2.R[i % nA2], B2.R[(j + 1) % nB2], B2.R[j % nB2]); j++; } }
+    });
+    return { pos: new Float32Array(pos), idx: new Uint32Array(idx) };
+  }
   function geometry(k, cell = 1) {
-    volumes(k + '0'); const lean = shape, { pos, idx } = nets(cell), nV = pos.length / 3, e = 0.3;
+    volumes(k + "0"); const lean = shape, HD = handOf(lean), nx = Math.ceil(44 / cell) * 2 + 1;
+    const { pos, idx } = join(nets(cell, [-(nx - 1) / 2 * cell, -2, -16.5, nx, Math.ceil(185 / cell) + 1, Math.ceil(36 / cell) + 1], true), nets(HC, handBox(HD), false), HD), nV = pos.length / 3, e = 0.3;
     const P = new Float32Array(nV * 3), N = new Float32Array(nV * 3), T = new Float32Array(nV * 3), MB = new Int8Array(nV * 16), own = new Uint8Array(nV), A = new Float32Array(nV), q0 = new Float64Array(16);
+    const X = new Uint8Array(nV * 4); /* ombre des creux ; doigt (1 à 5) et avancée le long du doigt, pour le plier */
     const groove = ed => GROOVE * lean.def * Math.exp(-ed * ed / (GW * GW));
     for (let v = 0; v < nV; v++) {
       const x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2], d = field(x, y, z, true); q0.set(QM); A[v] = out[3];
+      if (hp && hq < 0.7) { X[v * 4 + 1] = hp.f; X[v * 4 + 2] = Math.round((hp.j + hh + 1) * 60); }
       const ax = axp ? axisOf(axp).slice() : [0, 1, 0]; if (x < 0) ax[0] = -ax[0];
       /* appartenance à chaque muscle : marge (cm) avec le plus proche des autres, positive dans le muscle */
       let lo = 1e3, o = 0, ob = -9; for (let i = 0; i < 16; i++) lo = Math.min(lo, q0[i]);
@@ -311,6 +406,11 @@ const Body = (() => {
       const S = T.slice(), add = (i, j) => { if (own[i] !== own[j]) return; const s = T[i * 3] * T[j * 3] + T[i * 3 + 1] * T[j * 3 + 1] + T[i * 3 + 2] * T[j * 3 + 2] < 0 ? -1 : 1; for (let c = 0; c < 3; c++) S[i * 3 + c] += T[j * 3 + c] * s; };
       for (let t = 0; t < idx.length; t += 3) { const a = idx[t], b = idx[t + 1], c = idx[t + 2]; add(a, b); add(b, a); add(b, c); add(c, b); add(a, c); add(c, a); }
       for (let v = 0; v < nV; v++) { const l = Math.hypot(S[v * 3], S[v * 3 + 1], S[v * 3 + 2]) || 1; for (let c = 0; c < 3; c++) T[v * 3 + c] = S[v * 3 + c] / l; }
+    }
+    /* ombre douce des creux (aisselles, entre les doigts, sillons) : la silhouette se referme-t-elle au-dessus du point ? */
+    for (let v = 0; v < nV; v++) {
+      let o = 0, wt = 1; for (let i = 1; i <= 5; i++) { const s = i * 0.8; o += Math.max(0, s - field(P[v * 3] + N[v * 3] * s, P[v * 3 + 1] + N[v * 3 + 1] * s, P[v * 3 + 2] + N[v * 3 + 2] * s)) * wt; wt *= 0.62; }
+      X[v * 4] = Math.round(255 * Math.max(0, Math.min(1, 1 - o * 0.2)));
     }
     /* graisse : pour chaque corpulence, on avance le long de la normale jusqu'à sortir de la silhouette ; la marche ne saute jamais un bord */
     const H = new Float32Array(nV * 4), E = new Int8Array(nV * 12), p = [0, 0, 0];
@@ -336,10 +436,10 @@ const Body = (() => {
     /* triangles de la tête à la fin, pour pouvoir les dessiner seuls ; attache aux os */
     const order = [[], []]; for (let t = 0; t < idx.length; t += 3) order[isHead(P[idx[t] * 3], P[idx[t] * 3 + 1]) ? 1 : 0].push(idx[t], idx[t + 1], idx[t + 2]);
     const I = new Uint32Array(order[0].concat(order[1])), skin = Rig({ dx: lean.dx, kx: lean.kx }).bind(P, I, A);
-    return { P, N, T, MB, own, H, E, I, B: skin.B, K: skin.K, headAt: order[0].length, headN: order[1].length };
+    return { P, N, T, MB, own, H, E, X, I, B: skin.B, K: skin.K, headAt: order[0].length, headN: order[1].length };
   }
   /* un seul bloc de mémoire : envoyé par le worker sans copie, rangé tel quel dans le cache */
-  const LAYOUT = [['P', Float32Array], ['N', Float32Array], ['T', Float32Array], ['MB', Int8Array], ['own', Uint8Array], ['H', Float32Array], ['E', Int8Array], ['I', Uint32Array], ['B', Float32Array], ['K', Float32Array]];
+  const LAYOUT = [['P', Float32Array], ['N', Float32Array], ['T', Float32Array], ['MB', Int8Array], ['own', Uint8Array], ['H', Float32Array], ['E', Int8Array], ['X', Uint8Array], ['I', Uint32Array], ['B', Float32Array], ['K', Float32Array]];
   function pack(g) {
     const head = new Uint32Array(3 + LAYOUT.length), off = []; head[0] = 0x53435231; head[1] = g.headAt; head[2] = g.headN; let size = head.byteLength;
     LAYOUT.forEach(([n], i) => { size = Math.ceil(size / 4) * 4; off.push(size); head[3 + i] = g[n].length; size += g[n].byteLength; });
@@ -353,7 +453,7 @@ const Body = (() => {
     if (at !== buf.byteLength) throw new Error('corps'); return g;
   }
   /* version du calcul : à changer quand la forme ou ce fichier change, pour ne pas reprendre un ancien corps gardé en cache */
-  const GEOV = 3, HERE = typeof document !== 'undefined' && document.currentScript ? document.currentScript.src : '', GEO = {};
+  const GEOV = 4, HERE = typeof document !== 'undefined' && document.currentScript ? document.currentScript.src : '', GEO = {};
   function geometryOf(k) {
     if (GEO[k]) return GEO[k];
     return (GEO[k] = (async () => {
@@ -474,28 +574,40 @@ const Body = (() => {
   vec3 gold(){ return vec3(1.,.78,.42); }
   `;
   const VS = COMMON + `
-  in vec3 aP; in vec3 aN; in vec3 aT; in vec4 aM0; in vec4 aM1; in vec4 aM2; in vec4 aM3; in vec4 aB; in vec4 aW; in vec4 aE;
+  in vec3 aP; in vec3 aN; in vec3 aT; in vec4 aM0; in vec4 aM1; in vec4 aM2; in vec4 aM3; in vec4 aB; in vec4 aW; in vec4 aE; in vec4 aX;
   uniform mat4 uBones[16]; uniform mat4 uVP; uniform mat3 uR; uniform float uGrow[16]; uniform float uShell; uniform float uStill; uniform float uBreath; uniform float uGhost; uniform float uCalm; uniform float uLayer;
-  out float vHead; out vec3 vW; out vec3 vN; out vec3 vO; out vec3 vP; out vec3 vV; out vec4 vM0; out vec4 vM1; out vec4 vM2; out vec4 vM3; out vec3 vT; out float vTh;
+  uniform vec3 uFJ[20]; uniform vec2 uGrip;
+  out float vHead; out vec3 vW; out vec3 vN; out vec3 vO; out vec3 vP; out vec3 vV; out vec4 vM0; out vec4 vM1; out vec4 vM2; out vec4 vM3; out vec3 vT; out float vTh; out float vAO; out vec3 vTw;
   vec4 g4(int i){ return vec4(uGrow[i],uGrow[i+1],uGrow[i+2],uGrow[i+3]); }
-  void main(){ vP=aP; vM0=aM0*3.; vM1=aM1*3.; vM2=aM2*3.; vM3=aM3*3.;
+  vec3 turn(vec3 v,vec3 a,float t){ float c=cos(t),s=sin(t); return v*c+cross(a,v)*s+a*dot(a,v)*(1.-c); }
+  /* flexion ajoutée à chaque articulation (base, milieu, bout) pour serrer le poing, ou retirée pour tendre les doigts ; le pouce à part */
+  const vec3 CF=vec3(1.2,1.4,.8), CT=vec3(.25,.45,.6), OF=vec3(.21,.38,.23), OT=vec3(.1,.15,.2);
+  void main(){ vP=aP; vM0=aM0*3.; vM1=aM1*3.; vM2=aM2*3.; vM3=aM3*3.; vAO=aX.x/255.;
     mat4 K=uBones[int(aB.x+.5)]*aW.x+uBones[int(aB.y+.5)]*aW.y+uBones[int(aB.z+.5)]*aW.z+uBones[int(aB.w+.5)]*aW.w;
+    /* doigts : chaque phalange tourne autour de son articulation, de la dernière à la première (côté x > 0, puis en miroir) */
+    vec3 P0=aP, N0=aN, E0=aE.xyz;
+    if(aX.y>.5){ int f=int(aX.y+.5)-1; float t=aX.z/60.-1., gr=aP.x<0.?uGrip.y:uGrip.x; vec3 m=vec3(aP.x<0.?-1.:1.,1.,1.), A=uFJ[f*4+3]; P0*=m; N0*=m; E0*=m;
+      for(int j=2;j>=0;j--){ float a=gr*(gr>0.?(f==4?CT[j]:CF[j]):(f==4?OT[j]:OF[j]))*smoothstep(float(j)-.05,float(j)+.35,t); vec3 J=uFJ[f*4+j]; P0=J+turn(P0-J,A,a); N0=turn(N0,A,a); E0=turn(E0,A,a); }
+      P0*=m; N0*=m; E0*=m; }
     /* uLayer : 0 la couche des muscles, 1 la peau, posée par-dessus à l'épaisseur de graisse aE.w */
-    vec3 n=normalize(mix(aN,aE.xyz,uLayer)); vO=n; vN=uR*normalize(mat3(K)*n);
+    vec3 n=normalize(mix(N0,E0,uLayer)); vO=n; vN=uR*normalize(mat3(K)*n); vTw=uR*(mat3(K)*aT);
     /* tête brouillée : en gros blocs, sans visage, avec des tranches qui glissent ; parfois le signal saute */
     float hd=smoothstep(155.5,160.,aP.y)*step(abs(aP.x),13.), tk=uStill>.5?3.:mod(floor(uT*8.),97.), row=floor(aP.y/2.6), jolt=uStill>.5?.25:smoothstep(.60,.78,noise(vec2(uT*.9,7.)))*(1.-uCalm);
     float slip=(hash(vec2(row,tk+uGhost*5.))-.5)*step(.74-.5*jolt,hash(vec2(tk*1.3+uGhost,row)));
-    vec3 q=mix(aP,(floor(aP/2.6)+.5)*2.6,hd*.86); q.x+=hd*slip*(4.+5.*jolt)*(1.-.6*uCalm); vHead=hd;
+    vec3 q=mix(P0,(floor(aP/2.6)+.5)*2.6,hd*.86); q.x+=hd*slip*(4.+5.*jolt)*(1.-.6*uCalm); vHead=hd;
+    /* déchirure du signal : de loin en loin, des tranches du corps glissent un instant de côté */
+    float tk2=floor(uT*14.), tear=uStill>.5?0.:smoothstep(.8,.88,noise(vec2(uT*.45,41.)))*(1.-.8*uCalm), rw=floor(aP.y/4.5+hash(vec2(tk2,3.))*3.);
+    q.x+=(hash(vec2(rw,tk2))-.5)*step(.62,hash(vec2(tk2*.7,rw)))*tear*3.2*(1.-hd);
     float chest=exp(-sq((aP.y-128.)/13.))*step(abs(aP.x),17.);
     /* chaque muscle gonfle selon son niveau, surtout en son centre */
     float grow=dot(g4(0),smoothstep(.1,3.,vM0))+dot(g4(4),smoothstep(.1,3.,vM1))+dot(g4(8),smoothstep(.1,3.,vM2))+dot(g4(12),smoothstep(.1,3.,vM3));
     vTh=aE.w*uLayer; float th=uLayer>0.?max(aE.w,.16)*uLayer:0.;
-    vec3 p=(K*vec4(q+aN*((grow+uBreath*chest)*(1.-hd)+uShell+th),1.)).xyz;
+    vec3 p=(K*vec4(q+N0*((grow+uBreath*chest)*(1.-hd)+uShell+th),1.)).xyz;
     vec3 w=uR*(p-vec3(0.,90.,0.)); vW=w; vV=normalize(vec3(0.,0.,520.)-w);
     vT=aT; gl_Position=uVP*vec4(p,1.);
     gl_Position.x+=uGhost*(.008+.02*jolt)*gl_Position.w*uVP[1][1]*.16; }`;
   const FS = COMMON + `
-  in vec3 vN; in vec3 vO; in vec3 vP; in vec3 vV; in vec4 vM0; in vec4 vM1; in vec4 vM2; in vec4 vM3; in vec3 vT; in float vTh; in float vHead; in vec3 vW;
+  in vec3 vN; in vec3 vO; in vec3 vP; in vec3 vV; in vec4 vM0; in vec4 vM1; in vec4 vM2; in vec4 vM3; in vec3 vT; in float vTh; in float vHead; in vec3 vW; in float vAO; in vec3 vTw;
   uniform float uHeat[16]; uniform float uSel[16]; uniform float uScan; uniform float uRing; uniform float uGhost; uniform float uPulse; uniform float uPass; uniform float uStill; uniform float uForm; uniform float uDef; uniform float uWear; uniform float uSkin; out vec4 o;
   vec3 ramp(float h){ vec3 a=vec3(.30,.16,.86), b=vec3(.86,.11,.50), c=vec3(1.,.36,.12), d=vec3(1.,.70,.30);
     return h<.4?mix(a,b,h/.4):h<.75?mix(b,c,(h-.4)/.35):mix(c,d,(h-.75)/.25); }
@@ -515,7 +627,8 @@ const Body = (() => {
     vec3 V=normalize(vV); float f=clamp(abs(dot(N,V)),0.,1.), rim=pow(1.-f,2.4);
     vec3 ice=iceOf(), edgeC=mix(ice,gold(),on(5.6)*.75);
     if(uPass>.5&&uPass<1.5&&hole>.5) discard;
-    float y=vP.y*.42, l=abs(fract(y)-.5)/max(fwidth(y),.0001), line=(1.-clamp(l,0.,1.))*smoothstep(.9,.25,fwidth(y));
+    float y=vP.y*.42, l=abs(fract(y)-.5)/max(fwidth(y),.0001), line=(1.-clamp(l,0.,1.))*smoothstep(.9,.25,fwidth(y))*(uStill>.5?1.:.72+.56*noise(vec2(floor(y)*1.7,uT*3.)));
+    float ao=mix(.32,1.,vAO), hgt=vW.y+90., under=max(-N.y,0.)*exp(-hgt/42.)+.5*exp(-hgt/11.); /* ombre des creux ; lumière du projecteur, depuis le socle */
     if(uPass<.5){ /* face cachée, vue à travers le corps */
       o=vec4(ice*(line*.10+rim*.16+.012),0.); return; }
     if(uPass>1.5&&uPass<2.5){ /* halo : une enveloppe un peu plus grande que le corps */
@@ -526,7 +639,7 @@ const Body = (() => {
     if(uPass>3.5){ /* peau et graisse : une enveloppe laiteuse, plus dense là où la couche est épaisse, avec le grain des lobes de graisse */
       float dens=smoothstep(.25,4.5,vTh), lob=tri(vP,vO,.95); lob=1.-abs(lob*2.-1.); lob*=lob;
       float sh=pow(max(dot(reflect(-L1,N),V),0.),44.); vec3 pearl=mix(ice,vec3(.80,.90,1.),.35);
-      vec3 c=pearl*(.012+.04*wrap+.12*dens*(.5+.5*lob)*wrap+.50*rim*(.5+.5*dens))+pearl*line*(.03+.08*rim)+vec3(.9,.96,1.)*sh*(.12+.16*dens);
+      vec3 c=pearl*(.012+(.04*wrap+.12*dens*(.5+.5*lob)*wrap)*mix(.45,1.,vAO)+.50*rim*(.5+.5*dens))+pearl*line*(.03+.08*rim)+vec3(.9,.96,1.)*sh*(.12+.16*dens)*vAO+ice*under*.12;
       float a=(.025+.24*dens*(.7+.3*lob))*(1.-.45*rim)+.20*rim;
       c=mix(c,vec3(.010,.022,.045)+ice*(.06*key+.03*step(.5,fract((vP.y+vP.x)*.8))),worn); a=mix(a,.64,worn); c+=ice*hem*.16;
       float s=abs(vP.y-uScan); c+=ice*exp(-s*s*.35)*.5+mix(ice,vec3(.85,.95,1.),.4)*melt*.6;
@@ -545,8 +658,10 @@ const Body = (() => {
     float fib=smoothstep(.62,.92,fk)*smoothstep(.9,.35,fw)*mus*smoothstep(.1,.9,ed);
     float spec=pow(max(dot(reflect(-L1,N),V),0.),26.)*(.7+.3*fib);
     float solid=.70; /* part opaque : le reste laisse voir l'arrière */
-    vec3 col=vec3(.008,.018,.040)+(vec3(.030,.085,.175)*(.20+.80*wrap)+ice*(.36*key*key*key+.09*side))*mix(.40,1.,seam)*mix(.70,1.,mus)*(1.-.26*fib)+ice*spec*.30*seam;
+    vec3 col=vec3(.008,.018,.040)+(vec3(.030,.085,.175)*(.20+.80*wrap)+ice*(.36*key*key*key+.09*side))*mix(.40,1.,seam)*mix(.70,1.,mus)*(1.-.26*fib)*ao+ice*spec*.30*seam*vAO;
     float out1=1.-.6*uSkin; /* sous la peau, les effets de surface s'atténuent */
+    /* reflet soyeux qui court le long des fibres, et lumière du socle */
+    vec3 Hh=normalize(L1+V); float th=dot(normalize(vTw),Hh), an=pow(sqrt(max(0.,1.-th*th)),70.)*mus*seam*vAO; col+=mix(ice,vec3(.85,.95,1.),.3)*an*.16*out1+ice*under*.30*ao;
     col+=ice*line*(.05+.15*key+.30*rim)*out1;
     /* trame verticale fine */
     float gx=vP.x*.42, gl=(1.-clamp(abs(fract(gx)-.5)/max(fwidth(gx),.0001),0.,1.))*smoothstep(.5,.15,fwidth(gx)); col+=ice*gl*.10*on(1.7)*out1;
@@ -572,6 +687,8 @@ const Body = (() => {
     float s=abs(vP.y-uScan); col+=ice*exp(-s*s*.35)*.85+ice*smoothstep(26.,0.,uScan-vP.y)*step(vP.y,uScan)*.12;
     float b=length(vP-vec3(0.,131.,0.))-uBurst*150.; col+=mix(vec3(1.,.55,.22),gold(),on(3.))*exp(-b*b*.010)*step(0.,uBurst)*(1.4+uTier*.25)*smoothstep(1.5,.6,uBurst);
     col+=mix(ice,vec3(.85,.95,1.),.4)*melt*.8;
+    /* bande d'interférence qui remonte lentement ; l'arrière du corps un peu plus sombre, pour la profondeur */
+    float band=exp(-sq((hgt-mod(uT*26.,320.)+40.)/6.))*(1.-uStill); col+=ice*band*.10; col*=.84+.16*smoothstep(-22.,14.,vW.z);
     o=vec4(col,solid); }`;
 
   /* Os : lumière rouge ajoutée par-dessus le corps, en tranches qui glissent et blocs qui manquent */
@@ -603,9 +720,9 @@ const Body = (() => {
     float f=abs(dot(normalize(vN),normalize(vV))), line=.86+.14*step(.5,fract(vP.y*.55-uT*.25*(1.-uStill)));
     vec3 c=mix(vec3(1.,.74,.03),vec3(1.,.88,.16),clamp(vA,0.,1.)); if(vT>.5&&vT<1.5) c=vec3(1.,.60,.03);
     /* le cœur est fait de plusieurs volumes qui se recouvrent : chacun reste discret, ses bords sont plus vifs */
-    float lit=vT>1.5?(.08+.17*vA)*(.5+1.6*sq(1.-f)):(vT>.5?.16+.12*vA:.27+.42*vA)*(.45+.55*f); lit*=.8+.45*uFit;
-    /* l'opacité masque un peu le bleu derrière : sans elle, le jaune vire au blanc */
-    float k=uGhost>.5?.14:1.; o=vec4(c*lit*line*k*uShow,uGhost>.5?0.:min(.72,lit*(vT>1.5?1.5:1.3))*uShow); }`;
+    float lit=vT>1.5?(.08+.17*vA)*(.5+1.6*sq(1.-f)):(vT>.5?.16+.12*vA:.27+.42*vA)*(.45+.55*f); lit*=(.8+.45*uFit)*(vT>1.5?.3:.4);
+    /* discret : on le devine à travers le corps, plus net sur ses bords ; l'opacité, faible, garde le jaune sans le blanchir */
+    float k=uGhost>.5?.10:1.; o=vec4(c*lit*line*k*uShow*(.7+.5*sq(1.-f)),uGhost>.5?0.:min(.3,lit*(vT>1.5?1.2:.9))*uShow); }`;
 
   /* Disques : socle de projection (son arc montre l'XP) et anneaux en orbite */
   const DVS = COMMON + `
@@ -660,11 +777,13 @@ const Body = (() => {
   const XVS = `#version 300 es
   in vec2 aQ; out vec2 q; void main(){ q=aQ*.5+.5; gl_Position=vec4(aQ,0.,1.); }`;
   const XFS = `#version 300 es
-  precision highp float; in vec2 q; uniform sampler2D uA; uniform sampler2D uB; uniform vec2 uD; uniform float uMode; out vec4 o;
+  precision highp float; in vec2 q; uniform sampler2D uA; uniform sampler2D uB; uniform vec2 uD; uniform float uMode; uniform float uCA; uniform float uFlick; out vec4 o;
   void main(){
     if(uMode<.5){ vec3 c=vec3(0.); for(int i=0;i<4;i++){ vec2 d=vec2(float(i%2)-.5,float(i/2)-.5)*2.; c+=texture(uA,q+d*uD).rgb; } c*=.25; o=vec4(c*smoothstep(.12,.75,max(c.r,max(c.g,c.b))),1.); }
     else if(uMode<1.5){ vec3 c=texture(uA,q).rgb*.227; c+=(texture(uA,q+uD*1.385).rgb+texture(uA,q-uD*1.385).rgb)*.316; c+=(texture(uA,q+uD*3.231).rgb+texture(uA,q-uD*3.231).rgb)*.0703; o=vec4(c,1.); }
-    else { vec4 c=texture(uA,q); float dz=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5; o=vec4(c.rgb+texture(uB,q).rgb*.75+dz/255.*c.a,c.a); } }`; /* un grain d'un niveau de gris : pas de paliers visibles dans les dégradés */
+    else { /* franges de couleur vers les bords, comme une optique de projecteur ; un grain d'un niveau de gris : pas de paliers dans les dégradés */
+      vec2 d=(q-.5)*uCA; vec4 c=texture(uA,q); c.r=texture(uA,q+d).r; c.b=texture(uA,q-d).b; float dz=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5;
+      o=vec4((c.rgb+texture(uB,q).rgb*.75)*uFlick+dz/255.*c.a,c.a); } }`;
   /* cylindre (rayon 1, hauteur 1), boîte (côté 1) et boule (rayon 1) dans un seul tampon */
   function gearMesh() {
     const P = [], N = [], part = [], tri = (...v) => v.forEach(([p, n]) => { P.push(...p); N.push(...n); }), S = 18, c = k => Math.cos(k / S * 2 * Math.PI), s = k => Math.sin(k / S * 2 * Math.PI), cut = () => { const a = part.length ? part[part.length - 1][0] + part[part.length - 1][1] : 0; part.push([a, P.length / 3 - a]); };
@@ -701,7 +820,11 @@ const Body = (() => {
     function prepare(k) {
       if (k in made) return made[k];
       made[k] = null;
-      geometryOf(k).then(g => { const s = figure(k + '0'); made[k] = { g, rig: Rig({ dx: s.dx, kx: s.kx }), bones: skeleton(s), veins: vessels(s), E: new Float32Array(g.P.length / 3 * 4), ...marks(g) }; }, () => { delete made[k]; });
+      geometryOf(k).then(g => {
+        /* articulations des doigts au repos (côté x > 0) et axe de flexion de chaque doigt, pour le shader */
+        const s = figure(k + '0'), H = handOf(s), fj = new Float32Array(60); [...H.fingers, H.thumb].forEach((F, i) => { [F.J[0], F.J[1], F.J[2], F.axis].forEach((v, j) => fj.set(v, (i * 4 + j) * 3)); });
+        made[k] = { g, fj, rig: Rig({ dx: s.dx, kx: s.kx, hand: s.hand }), bones: skeleton(s), veins: vessels(s), E: new Float32Array(g.P.length / 3 * 4), ...marks(g) };
+      }, () => { delete made[k]; });
       return null;
     }
     function model(k) {
@@ -750,6 +873,7 @@ const Body = (() => {
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null);
       step(fb[1], bw, bh, tex[0], 0, 1 / w, 1 / h);
       for (let k = 1; k < 3; k++) { step(fb[2], bw, bh, tex[1], 1, k / bw, 0); step(fb[1], bw, bh, tex[2], 1, 0, k / bh); }
+      gl.uniform1f(X.u.uCA, still ? 0 : 0.0045 + 0.012 * st.dip); gl.uniform1f(X.u.uFlick, 1 - 0.22 * st.dip);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tex[1]); step(null, w, h, tex[0], 2, 0, 0);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, null); gl.enable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
     }
@@ -761,20 +885,20 @@ const Body = (() => {
       put(mesh.P); at(0, 3, gl.FLOAT, false, 0, 0); put(mesh.N); at(1, 3, gl.FLOAT, false, 0, 0); put(mesh.T); at(2, 3, gl.FLOAT, false, 0, 0);
       put(mesh.MB); for (let q = 0; q < 4; q++) at(3 + q, 4, gl.BYTE, true, 16, q * 4);
       put(mesh.B); at(7, 4, gl.FLOAT, false, 0, 0); put(mesh.K); at(8, 4, gl.FLOAT, false, 0, 0);
-      B.fat = put(made[kind].E, gl.DYNAMIC_DRAW); at(9, 4, gl.FLOAT, false, 0, 0);
+      B.fat = put(made[kind].E, gl.DYNAMIC_DRAW); at(9, 4, gl.FLOAT, false, 0, 0); put(mesh.X); at(10, 4, gl.UNSIGNED_BYTE, false, 0, 0);
       const ib = gl.createBuffer(); bufs.push(ib); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.I, gl.STATIC_DRAW);
       gl.bindVertexArray(null); B.bufs = bufs; return v;
     }
     const surface = () => { [B, K, L].forEach(x => { if (x.v && !gl.isContextLost()) { x.bufs.forEach(b => gl.deleteBuffer(b)); gl.deleteVertexArray(x.v); } x.v = null; }); if (!mesh) return; K.v = vao([[bones.P, 3], [bones.N, 3], [bones.B, 1]], null, K.bufs = []); L.v = vao([[veins.P, 3], [veins.N, 3], [veins.B, 1], [veins.D, 1]], null, L.bufs = []); B.v = bodyVao(); fatAt = -1; };
     function setup() {
-      B = program(VS, FS, ['aP', 'aN', 'aT', 'aM0', 'aM1', 'aM2', 'aM3', 'aB', 'aW', 'aE'], ['uR', 'uHeat', 'uSel', 'uGrow', 'uShell', 'uScan', 'uPulse', 'uPass', 'uBones', 'uBreath', 'uGhost', 'uCalm', 'uRing', 'uForm', 'uDef', 'uWear', 'uLayer', 'uSkin']);
+      B = program(VS, FS, ['aP', 'aN', 'aT', 'aM0', 'aM1', 'aM2', 'aM3', 'aB', 'aW', 'aE', 'aX'], ['uR', 'uHeat', 'uSel', 'uGrow', 'uShell', 'uScan', 'uPulse', 'uPass', 'uBones', 'uBreath', 'uGhost', 'uCalm', 'uRing', 'uForm', 'uDef', 'uWear', 'uLayer', 'uSkin', 'uFJ', 'uGrip']);
       K = program(SVS, SFS, ['aP', 'aN', 'aB'], ['uR', 'uBones', 'uGhost', 'uForm', 'uShow']);
       L = program(LVS, LFS, ['aP', 'aN', 'aB', 'aD'], ['uR', 'uBones', 'uGhost', 'uForm', 'uShow', 'uBeat', 'uFit']); surface();
       E = program(GVS, GFS, ['aP', 'aN'], ['uR', 'uM', 'uKind', 'uShow']); E.v = vao([[gear.P, 3], [gear.N, 3]]);
       D = program(DVS, DFS, ['aQ'], ['uM', 'uKind', 'uXp', 'uSeed']); D.v = vao([[new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), 2]]);
       Q = program(PVS, PFS, ['aS'], ['uPx']); Q.v = vao([[Float32Array.from({ length: DOTS * 4 }, () => Math.random()), 4]]);
       const cone = []; for (let i = 0; i <= SEG; i++) cone.push(i / SEG, 0, i / SEG, 1); C = program(CVS, CFS, ['aQ'], ['uR', 'uShow']); C.v = vao([[new Float32Array(cone), 2]]);
-      X = program(XVS, XFS, ['aQ'], ['uA', 'uB', 'uD', 'uMode']); X.v = vao([[new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), 2]]); post = null;
+      X = program(XVS, XFS, ['aQ'], ['uA', 'uB', 'uD', 'uMode', 'uCA', 'uFlick']); X.v = vao([[new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), 2]]); post = null;
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthFunc(gl.LEQUAL); ready = true;
     }
     setup();
@@ -782,7 +906,7 @@ const Body = (() => {
     canvas.addEventListener('webglcontextrestored', setup);
 
     const arr = () => new Float32Array(16);
-    const st = { fat: Math.max(0, Math.min(4, fat ?? 1)), fatT: Math.max(0, Math.min(4, fat ?? 1)), skin: 1, skinT: 1, rot: 0.35, rotT: 0.35, vel: 0, y: 90, yT: 90, zoom: 1, zoomT: 1, heat: arr(), heatT: arr(), sel: arr(), selT: arr(), grow: arr(), growT: arr(), tier: 0, tierT: 0, xp: 0, xpT: 0, burst: -1, scan: 400, on: true, t0: performance.now(), move: null, since: 0, hold: null, bones: new Float32Array(REST), id: null, cue: null, form: 0, bony: 1, bonyT: 1, vein: 1, veinT: 1, fit: 0.3, fitT: 0.3, bpm: 64, bpmT: 64, beat: 0, box: null, calm: 0, phase: 0, gear: [], px: 0, b: 0, spin: 0, seen: 0.35, tired: 0, hips: 0, mood: { tired: 0, hips: 0, pant: 0 }, look: [0, 0], lookT: [0, 0], g: null, next: 5, last: '' };
+    const st = { grip: [0.12, 0.12], pt: 0, dip: 0, dipAt: 9, dipT: -9, fat: Math.max(0, Math.min(4, fat ?? 1)), fatT: Math.max(0, Math.min(4, fat ?? 1)), skin: 1, skinT: 1, rot: 0.35, rotT: 0.35, vel: 0, y: 90, yT: 90, zoom: 1, zoomT: 1, heat: arr(), heatT: arr(), sel: arr(), selT: arr(), grow: arr(), growT: arr(), tier: 0, tierT: 0, xp: 0, xpT: 0, burst: -1, scan: 400, on: true, t0: performance.now(), move: null, since: 0, hold: null, bones: new Float32Array(REST), id: null, cue: null, form: 0, bony: 1, bonyT: 1, vein: 1, veinT: 1, fit: 0.3, fitT: 0.3, bpm: 64, bpmT: 64, beat: 0, box: null, calm: 0, phase: 0, gear: [], px: 0, b: 0, spin: 0, seen: 0.35, tired: 0, hips: 0, mood: { tired: 0, hips: 0, pant: 0 }, look: [0, 0], lookT: [0, 0], g: null, next: 5, last: '' };
     let R = new Float32Array(9), dist = 560, half = 0.18, aspect = 1, VPm = null;
     const cam = () => { const c = Math.cos(st.rot), s = Math.sin(st.rot); return [c, s]; };
     /* rotation autour de y ; caméra en face, à dist cm */
@@ -810,18 +934,24 @@ const Body = (() => {
     const ease = (a, b, k) => a + (b - a) * k;
     /* disque de rayon r, à la hauteur y, incliné de tx et tz radians */
     const disc = (r, y, tx, tz) => { const a = Math.cos(tx), b = Math.sin(tx), c = Math.cos(tz), d = Math.sin(tz); return new Float32Array([r * c, r * d, 0, 0, -d, c * a, b, 0, r * d * b, -r * c * b, r * a, 0, 0, y, 0, 1]); };
-    /* posture au repos : humeur, élan de rotation et gestes, tirés au hasard toutes les 6 à 12 secondes */
-    const IDLE = ['roll', 'hand', 'flex', 'shake', 'neck', 'guard'];
+    /* posture au repos : humeur, élan de rotation et gestes tranquilles, tirés au hasard toutes les 10 à 18 secondes */
+    const IDLE = ['roll', 'hand', 'neck', 'stretch', 'look', 'nape', 'cross', 'flex'];
     function alive(dt, k) {
-      const M = st.mood; st.b += dt * (1.5 + 2.2 * M.pant); st.tired = ease(st.tired, M.tired, k * 0.4); st.hips = ease(st.hips, M.hips, k * 0.4); st.look = st.look.map((v, i) => ease(v, st.lookT[i], k * 0.6));
+      const M = st.mood; st.b += dt * (1.1 + 2.4 * M.pant); st.tired = ease(st.tired, M.tired, k * 0.4); st.hips = ease(st.hips, M.hips, k * 0.4); st.look = st.look.map((v, i) => ease(v, st.lookT[i], k * 0.6));
       const turn = dt ? (st.rot - st.seen) / dt : 0; st.seen = st.rot; st.spin = ease(st.spin, Math.max(-1.6, Math.min(1.6, turn * 0.35)), 1 - Math.exp(-4 * dt));
       if (still) return Moves.idle({ s: 1.2, b: 0, tired: st.tired, hips: st.hips });
       const s = (last - st.t0) / 1000;
-      if (st.g && (st.g.q += dt / Moves.GESTURES[st.g.k].d) >= 1) { st.g = null; st.next = s + 6 + Math.random() * 6; }
-      if (!st.g && !st.move && s > st.next) { const l = IDLE.filter(x => x !== st.last && !(M.hips && x !== 'neck') && !(M.tired > 0.5 && ['guard', 'flex', 'shake'].includes(x)) && !(st.lookT[1] && ['hand', 'flex', 'guard'].includes(x))); st.last = l[Math.floor(Math.random() * l.length)]; st.g = { k: st.last, q: 0 }; }
+      if (st.g && (st.g.q += dt / Moves.GESTURES[st.g.k].d) >= 1) { st.g = null; st.next = s + 10 + Math.random() * 8; }
+      if (!st.g && !st.move && s > st.next) { const l = IDLE.filter(x => x !== st.last && !(M.hips && x !== 'neck') && !(M.tired > 0.5 && ['stretch', 'flex', 'cross'].includes(x)) && !(st.lookT[1] && ['hand', 'flex', 'look', 'nape'].includes(x))); st.last = l[Math.floor(Math.random() * l.length)]; st.g = { k: st.last, q: 0 }; }
       return Moves.idle({ s, b: st.b, tired: st.tired, hips: st.hips, spin: st.spin, look: st.look, g: st.g });
     }
     let last = performance.now(), raf = 0;
+    /* une poignée (barre, haltère, câble, boule) est-elle dans la main ? */
+    const held = (g, h) => {
+      if (g.t === 2) return Math.hypot(h[0] - g.c[0], h[1] - g.c[1], h[2] - g.c[2]) < g.r + 3;
+      if (g.t) return false; const d = [g.b[0] - g.a[0], g.b[1] - g.a[1], g.b[2] - g.a[2]], w = [h[0] - g.a[0], h[1] - g.a[1], h[2] - g.a[2]], t = Math.max(0, Math.min(1, (w[0] * d[0] + w[1] * d[1] + w[2] * d[2]) / (d[0] * d[0] + d[1] * d[1] + d[2] * d[2] || 1)));
+      return Math.hypot(w[0] - d[0] * t, w[1] - d[1] * t, w[2] - d[2] * t) < g.r + 2.5;
+    };
     /* cadrage : sur le mouvement montré, sinon sur le point choisi */
     function frameOn(k) {
       const box = st.move && Moves.extent(st.move), base = Math.max(half, Math.max(half * aspect, 0.083) / aspect);
@@ -847,9 +977,15 @@ const Body = (() => {
       if (st.burst >= 0) { st.burst += dt; if (st.burst > 1.6) st.burst = -1; }
       /* mouvement montré : le corps passe d'une pose à l'autre, l'ancien matériel s'efface, le nouveau apparaît une fois en place */
       st.calm = ease(st.calm, st.move ? 1 : 0, k); st.bony = ease(st.bony, st.bonyT, k); st.vein = ease(st.vein, st.veinT, k); st.fit = ease(st.fit, st.fitT, slow); st.bpm = ease(st.bpm, st.bpmT, 1 - Math.exp(-0.9 * dt)); st.fat = ease(st.fat, st.fatT, 1 - Math.exp(-1.4 * dt)); st.skin = ease(st.skin, st.skinT, k); st.beat = still ? 0.04 : (st.beat + dt * st.bpm / 60) % 64;
-      let want = REST; st.gear = []; if (!st.move) want = Moves.solve(alive(dt, k)).M; else st.seen = st.rot;
-      if (st.move) { const c = st.hold === null ? Moves.clockOf(st.move, Math.max(0, now - st.since) / 1000, false) : { t: st.hold, k: 0, e: 1 }, r = Moves.solve(st.move.f(c.t)); want = r.M; st.phase = c.k; st.gear = st.move.g(r.J, c.t); st.heat.forEach((v, i) => { st.heat[i] = ease(v, st.heatT[i] * c.e, 1 - Math.exp(-5 * dt)); }); }
-      st.bones.set(want);
+      let want = REST, grip = [0, 0]; st.gear = [];
+      if (!st.move) { const o = alive(dt, k); want = Moves.solve(o).M; grip = o.grip || grip; } else st.seen = st.rot;
+      if (st.move) {
+        /* la pose de l'exercice, assouplie (souffle, tête qui suit) ; les mains se ferment sur une poignée proche */
+        const c = st.hold === null ? Moves.clockOf(st.move, Math.max(0, now - st.since) / 1000, false) : { t: st.hold, k: 0, e: 1 }, v = dt ? Math.max(-3, Math.min(3, (c.t - st.pt) / dt)) : 0, r = Moves.solve(Moves.soften(st.move.f(c.t), still ? 0 : (now - st.t0) / 1000, v));
+        st.pt = c.t; want = r.M; st.phase = c.k; st.gear = st.move.g(r.J, c.t); grip = r.J.hand.map(h => st.gear.some(g => held(g, h)) ? 1 : 0); st.heat.forEach((v, i) => { st.heat[i] = ease(v, st.heatT[i] * c.e, 1 - Math.exp(-5 * dt)); }); }
+      st.bones.set(want); st.grip = st.grip.map((v, i) => ease(v, grip[i], 1 - Math.exp(-7 * dt)));
+      /* le signal décroche de loin en loin : l'image vacille un instant, moins pendant un exercice */
+      if (!still) { const s = (now - st.t0) / 1000; if (s > st.dipAt) { st.dipAt = s + 8 + Math.random() * 14; st.dipT = s; } const x = s - st.dipT; st.dip = x >= 0 && x < 0.5 ? (Math.sin(x * 55) > 0 ? 1 : 0.3) * (1 - x / 0.5) * (1 - 0.7 * st.calm) : 0; }
       if (!ready) return;
       if (!post || post.w !== canvas.width || post.h !== canvas.height) makePost(canvas.width, canvas.height);
       gl.bindFramebuffer(gl.FRAMEBUFFER, post.ok ? post.fb[3] : null); gl.depthMask(true); gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -860,7 +996,7 @@ const Body = (() => {
       if (mesh) {
       if (Math.abs(st.fat - fatAt) > 0.004) dress(st.fat);
       const sk = SHAPES[kind], layer = x => gl.uniform1f(u.uLayer, x);
-      use(B); const u = B.u; gl.uniformMatrix4fv(u.uBones, false, st.bones); gl.uniform1f(u.uSkin, st.skin); layer(st.skin);
+      use(B); const u = B.u; gl.uniformMatrix4fv(u.uBones, false, st.bones); gl.uniform3fv(u.uFJ, made[kind].fj); gl.uniform2f(u.uGrip, st.grip[0], st.grip[1]); gl.uniform1f(u.uSkin, st.skin); layer(st.skin);
       gl.uniformMatrix3fv(u.uR, false, R); gl.uniform1fv(u.uHeat, st.heat); gl.uniform1fv(u.uSel, st.sel); gl.uniform1fv(u.uGrow, st.grow); gl.uniform1f(u.uBreath, still || st.move ? 0 : 0.45 + 0.45 * Math.sin(st.b)); gl.uniform1f(u.uGhost, 0); gl.uniform1f(u.uCalm, st.calm); gl.uniform1f(u.uForm, st.form); gl.uniform1f(u.uDef, sk.def); gl.uniform1f(u.uWear, sk.wear); gl.uniform1f(u.uRing, ringY); gl.uniform1f(u.uScan, st.scan); gl.uniform1f(u.uPulse, still ? 0.5 : 0.5 + 0.5 * Math.sin(now / 420));
       const body = (pass, shell, face, n = mesh.I.length) => { gl.cullFace(face); gl.uniform1f(u.uPass, pass); gl.uniform1f(u.uShell, shell); gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, 0); };
       gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.depthMask(true); body(0, 0, gl.FRONT);
