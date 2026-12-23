@@ -1392,7 +1392,7 @@ function voirScan(){if(!scan)return accueilCarte();finGuide();reglage=null;pt=sc
  zones.forEach((z,i)=>L.marker(z.ll,{icon:L.divIcon({className:'',html:`<div class="zone">${i+1}</div>`,iconSize:[34,34]}),alt:'Zone '+(i+1),title:'Zone '+(i+1)}).on('click',()=>guider(i)).addTo(coucheScan));
  map.fitBounds(L.latLng(p).toBounds(r*2),cadre());
  const dep=maPos||p,forets=cases.filter(k=>k.F).length/Math.max(1,cases.length);
- $('#panneau').innerHTML=`<h2>${zones.length?`${zones.length} ${zones.length>1?'zones':'zone'} à explorer`:'Aucune zone favorable'}</h2><p>${nomCible(cible)}, ${MOIS[mois-1]}, rayon de ${r>999?'1,5 km':r+' m'}. Cases de ${pas} m.</p>${truffe?avisTruffe():''}<div id="nuages"></div>
+ $('#panneau').innerHTML=`<h2>${zones.length?`${zones.length} ${zones.length>1?'zones':'zone'} ${(scan.liste.find(x=>truffe||x.e.statut==='comestible')?.force||0)>.5?'à explorer':zones.length>1?'peu favorables':'peu favorable'}`:'Aucune zone favorable'}</h2><p>${nomCible(cible)}, ${MOIS[mois-1]}, rayon de ${r>999?'1,5 km':r+' m'}. Cases de ${pas} m.</p>${truffe?avisTruffe():''}<div id="nuages"></div>
  ${zones.length?'':`<p>${truffe?'Aucune partie de ce rayon ne réunit un sol calcaire, un bon drainage et des arbres. Essayez un secteur calcaire.':cible&&!parId[cible].mois.includes(mois)?`${parId[cible].nom} : ce n’est pas la saison. Période habituelle : ${parId[cible].mois.map(m=>MOIS[m-1]).join(', ')}.`:forets<.05?'Il n’y a presque pas de forêt dans ce rayon. Élargissez ou déplacez-vous.':'Les arbres, le sol, la saison ou la météo ne conviennent pas ici. Essayez un autre rayon, un autre mois ou un autre endroit.'}</p>`}
  ${zones.map((z,i)=>`<button class="carte-z" data-zone="${i}"><span class="zone">${i+1}</span><span><b>${direction(dep,z.ll)}</b><small>${z.J.slice(0,3).map(x=>x.e.nom).join(', ')}</small><small>${[...new Set(z.J.slice(0,3).flatMap(x=>x.plus))].slice(0,3).join('. ')||(z.F?esc(z.F.essence||z.F.tfv):'')}${z.pub===null?'. <em>Hors forêt publique</em>':''}</small></span></button>`).join('')}
  <div class="actions"><button class="clair" data-a="scan-regler">Modifier la recherche</button><button class="clair" data-a="retour">Fermer</button></div>
@@ -1405,7 +1405,7 @@ const indice=n=>1/(1+Math.exp(-(n-5.5)*1));
 const nomCible=c=>c==='truffes'?'Toutes les truffes':(parId[c]||TRUFFES.find(t=>t.id===c))?.nom||'Tous les comestibles suivis';
 /* Classe les espèces présentes dans le rayon : moyenne de leurs 10 % de cases les plus favorables. */
 function preparerNuages(){if(scan.liste)return;const T=scan.truffe?TRUFFES:ESPECES;
- scan.liste=T.map((e,i)=>{const v=scan.cases.map(k=>k.tout[i]?indice(k.tout[i].n):0).sort((a,b)=>b-a),m=Math.max(1,v.length*.1|0);return{e,i,force:somme(v.slice(0,m))/m}}).filter(x=>x.force>.12).sort((a,b)=>b.force-a.force);
+ scan.liste=T.map((e,i)=>{const v=scan.cases.map(k=>k.tout[i]?indice(k.tout[i].n):0).sort((a,b)=>b-a),m=Math.max(1,v.length*.1|0);return{e,i,force:somme(v.slice(0,m))/m}}).filter(x=>x.force>.08).sort((a,b)=>b.force-a.force);
  scan.liste.forEach((x,i)=>x.c=TEINTES[i%TEINTES.length]);
  scan.nuages=scan.cible&&scan.cible!=='truffes'?scan.liste.filter(x=>x.e.id===scan.cible).map(x=>x.e.id):nuagesDistincts();
  // teintes distinctes pour les nuages affichés au départ
@@ -1422,14 +1422,15 @@ function grilleNuage(x){const{n,cases}=scan;let A=new Float32Array(n*n);cases.fo
 function imageNuages(X){const{n,demi,r}=scan,G=X.map(grilleNuage),C=X.map(x=>[1,3,5].map(i=>parseInt(x.c.slice(i,i+2),16))),D=Math.min(520,n*8),cv=document.createElement('canvas');cv.width=cv.height=D;const g=cv.getContext('2d'),I=g.createImageData(D,D),lim=r/demi*D/2;
  for(let v=0;v<D;v++)for(let u=0;u<D;u++){const d=Math.hypot(u-D/2,v-D/2);if(d>lim)continue;const fx=Math.max(0,Math.min(n-1.001,(u+.5)/D*n-.5)),fy=Math.max(0,Math.min(n-1.001,(v+.5)/D*n-.5)),i=fx|0,j=fy|0,a=fx-i,b=fy-j;let p=0,q=0;
   G.forEach((A,z)=>{const w=(A[j*n+i]*(1-a)+A[j*n+i+1]*a)*(1-b)+(A[(j+1)*n+i]*(1-a)+A[(j+1)*n+i+1]*a)*b;if(w>p){p=w;q=z}});
-  const t=Math.max(0,Math.min(1,(p-.2)/.7)),o=(v*D+u)*4;I.data.set([...C[q],255*.78*t*t*(3-2*t)*Math.min(1,(lim-d)/6)],o)}
+  const s=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)},o=(v*D+u)*4;I.data.set([...C[q],255*(.22*s((p-.04)/.05)+.56*s((p-.2)/.7))*Math.min(1,(lim-d)/6)],o)}
  g.putImageData(I,0,0);return cv.toDataURL()}
 let coucheNuages=null;
 function dessinerNuages(){const Z=$('#nuages');if(!scan||!coucheScan)return;coucheNuages?.remove();coucheNuages=L.layerGroup().addTo(coucheScan);
  const p=scan.p,a=scan.demi/111320,o=a/Math.cos(p.lat*Math.PI/180),B=[[p.lat-a,p.lng-o],[p.lat+a,p.lng+o]];
  const X=scan.nuages.map(id=>scan.liste.find(y=>y.e.id===id)).filter(Boolean);X.forEach(couleurLibre);if(X.length)L.imageOverlay(imageNuages(X),B,{interactive:false}).addTo(coucheNuages);
  if(!Z)return;const mot=f=>f>.75?'forte':f>.5?'moyenne':'faible',puce=x=>{const on=scan.nuages.includes(x.e.id);return`<button class="nuage" data-nuage="${x.e.id}" aria-pressed="${on}"><i style="background:${on?x.c:'transparent'};border-color:${on?x.c:'currentColor'}"></i>${x.e.nom}<small>${mot(x.force)}</small></button>`},c=scan.liste.filter(x=>scan.truffe||x.e.statut==='comestible'),t=scan.liste.filter(x=>!scan.truffe&&x.e.statut!=='comestible');
- Z.innerHTML=scan.liste.length?`<h3>Nuages de probabilité</h3><p class="pos">Touchez un nom pour afficher ou masquer son nuage, 4 au plus. À plusieurs, chaque endroit prend la couleur du mieux placé : affichez-en un seul pour voir toute son étendue.</p><div class="nuages">${c.map(puce).join('')}</div>${t.length?`<details data-k="tox" ${dessinerNuages.tox?'open':''}><summary>Nuages des toxiques (${t.length})</summary><div class="nuages">${t.map(puce).join('')}</div></details>`:''}`:'';
+ const forts=X.length?Math.max(...X.map(x=>x.force)):1;
+ Z.innerHTML=scan.liste.length?`<h3>Nuages de probabilité</h3>${c.length&&c[0].force<=.5?`<div class="avis r"><p><b>Conditions faibles dans ce rayon.</b> Les zones numérotées sont les moins défavorables, pas de bons coins.</p></div>`:!c.length?`<div class="avis r"><p><b>Indice trop faible ici</b> pour afficher un nuage de ${scan.truffe?'truffe':'comestible'}. ${scan.zones.length?'Les zones numérotées sont les moins défavorables, pas de bons coins.':''}</p></div>`:''}${forts<=.5?'<p class="pos">Nuage pâle : indice faible.</p>':''}<p class="pos">Touchez un nom pour afficher ou masquer son nuage, 4 au plus. À plusieurs, chaque endroit prend la couleur du mieux placé : affichez-en un seul pour voir toute son étendue.</p><div class="nuages">${c.map(puce).join('')}</div>${t.length?`<details data-k="tox" ${dessinerNuages.tox?'open':''}><summary>Nuages des toxiques (${t.length})</summary><div class="nuages">${t.map(puce).join('')}</div></details>`:''}`:`<h3>Nuages de probabilité</h3><div class="avis r"><p><b>Indice trop faible ici pour afficher un nuage.</b> ${scan.zones.length?'Les zones numérotées sont les moins défavorables, pas de bons coins.':''}</p></div>`;
  const d=Z.querySelector('details');if(d)d.ontoggle=()=>dessinerNuages.tox=d.open}
 
 /* ---------- Terres à truffes ---------- */
