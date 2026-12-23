@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Cueillette sûre</title>
 <meta name="description" content="Carte des forêts, encyclopédie des champignons et contrôle de récolte pour cueillir prudemment en France.">
-<meta name="robots" content="noindex">
+<meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#17352b">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -706,10 +706,10 @@ main{flex:1;height:100%;position:relative}
 #outils{position:absolute;z-index:1000;right:16px;top:16px;display:grid;gap:8px}
 #outils button{width:50px;height:50px;border:0;border-radius:12px;background:var(--carte);box-shadow:0 2px 14px #0b1a1440;display:grid;place-items:center}
 #outils button[aria-expanded=true],#outils button.on{background:var(--girolle);color:#1c1503}
-#couches{position:absolute;right:76px;top:16px;padding:14px 18px;width:260px}
+#couches{position:absolute;right:76px;top:16px;padding:14px 18px;width:270px;max-height:calc(100% - 32px);overflow:auto;z-index:1002}#c-fermer{margin:6px 0 0}
 fieldset{border:0;padding:0;margin:0 0 8px}legend{font-weight:800;padding:0}
 #couches label{display:flex;gap:10px;align-items:center;min-height:42px}
-#panneau{position:absolute;left:16px;top:82px;width:360px;max-height:calc(100% - 110px);overflow:auto;padding:18px}
+#volet{position:absolute;left:16px;top:82px;width:360px;max-height:calc(100% - 110px);display:flex;flex-direction:column;overflow:hidden}#panneau{overflow:auto;padding:18px;overscroll-behavior:contain}#poignee{display:none}
 #panneau h2{font-size:24px;margin-bottom:6px}
 #panneau .pos{font-size:15px;color:var(--doux)}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
@@ -765,7 +765,7 @@ details{margin-top:28px}summary{font-weight:700;min-height:44px;cursor:pointer}
 .pos{font-variant-numeric:lining-nums tabular-nums}#pos{font-size:22px;font-weight:700;margin-top:12px}
 .q{border:0;border-top:1px solid var(--trait);padding:14px 0;margin:0;display:grid;grid-template-columns:1fr auto;gap:10px 24px;align-items:center}
 .q p{margin:0;font-size:19px}.choix{display:flex;gap:6px}
-.champ .choix label{flex:1;justify-content:center}.choix label{position:relative;min-height:46px;display:inline-flex;align-items:center;padding:0 16px;border:1.5px solid var(--trait);border-radius:10px;font-weight:700;cursor:pointer;white-space:nowrap}
+.champ .choix label{flex:1;justify-content:center;padding:0 6px}.choix label{position:relative;min-height:46px;display:inline-flex;align-items:center;padding:0 16px;border:1.5px solid var(--trait);border-radius:10px;font-weight:700;cursor:pointer;white-space:nowrap}
 .choix input{position:absolute;opacity:0;inset:0;width:100%;height:100%}
 .choix label:has(:checked){background:var(--foret2);border-color:var(--foret2);color:#fff}.choix .non:has(:checked){background:var(--rougef);border-color:var(--rougef)}
 .choix label:has(:focus-visible){outline:3px solid var(--girolle);outline-offset:2px}
@@ -780,8 +780,10 @@ dialog{border:0;border-radius:18px;padding:clamp(22px,5vw,38px);max-width:540px;
 .peu{margin-top:18px!important}.peu>summary{padding-top:10px}
 .leaflet-popup-content{font-size:16px;font-family:"Alegreya Sans",system-ui,sans-serif}.leaflet-popup-content a{padding:6px 0;display:inline-block}
 .large{width:100%;margin-bottom:10px}#panneau .large+h2{margin-top:8px;font-size:20px}
-.pixels{image-rendering:pixelated}.zone{width:34px;height:34px;border-radius:50%;background:#5b1a6e;color:#fff;font-weight:800;font-size:18px;display:grid;place-items:center;border:3px solid #fff;box-shadow:0 1px 5px #0008;flex:none;font-variant-numeric:lining-nums}
+.zone{width:34px;height:34px;border-radius:50%;background:#5b1a6e;color:#fff;font-weight:800;font-size:18px;display:grid;place-items:center;border:3px solid #fff;box-shadow:0 1px 5px #0008;flex:none;font-variant-numeric:lining-nums}
 .carte-z{all:unset;box-sizing:border-box;width:100%;cursor:pointer;display:flex;gap:12px;align-items:flex-start;border-top:1px solid var(--trait);padding:12px 0}.carte-z:focus-visible{outline:3px solid var(--girolle)}.carte-z small{display:block;font-size:15px;color:var(--doux);line-height:1.35}.carte-z em{font-style:normal;color:var(--rouge);font-weight:700}
+.nuages{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.nuage{min-height:44px;display:inline-flex;align-items:center;gap:8px;padding:5px 13px;border:1.5px solid var(--trait);border-radius:22px;background:none;font-weight:700}.nuage[aria-pressed=true]{border-color:var(--ink)}.nuage i{width:15px;height:15px;border-radius:50%;border:2px solid;flex:none}.nuage small{font-weight:400;color:var(--doux);font-size:15px}
+#panneau .avis{margin:12px 0;font-size:16px;padding:12px 14px}#panneau details>summary{padding-top:10px}
 progress{width:100%;height:12px;accent-color:#7a2a90}
 .guide{display:flex;gap:16px;align-items:center}.guide svg{width:72px;height:72px;flex:none;fill:#7a2a90}.guide h2{font-size:44px!important;font-variant-numeric:lining-nums tabular-nums;margin:0!important}.guide p{margin:0}#g-etat{margin:8px 0 0;font-size:19px}#g-etat:empty{display:none}
 @media(max-width:760px){
@@ -790,8 +792,10 @@ progress{width:100%;height:12px;accent-color:#7a2a90}
  nav a{flex:1;padding:6px 0;font-size:14px}nav .sos{margin:0}
  main{height:auto;width:100%}
  #cherche{left:12px;right:74px;top:12px;width:auto}#outils{right:12px;top:12px}
- #couches{right:12px;top:128px}
- #panneau{top:auto;bottom:0;left:0;right:0;width:auto;max-height:52%;border-radius:18px 18px 0 0}
+ #couches{left:0;right:0;top:auto;bottom:0;width:auto;max-height:70%;border-radius:18px 18px 0 0;padding:20px 20px 16px}#couches fieldset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}#couches label{line-height:1.2}
+ .couches-ouvertes #volet{display:none}
+ #volet{top:auto;bottom:0;left:0;right:0;width:auto;max-height:52%;border-radius:18px 18px 0 0}#panneau{padding:0 18px 18px}#poignee{display:grid;place-items:center;flex:none;height:32px;width:100%;border:0;background:none;touch-action:none}#poignee span{width:46px;height:5px;border-radius:3px;background:var(--doux)}
+ #volet.reduit #panneau{height:52px;overflow:hidden}#volet.reduit #panneau>*{pointer-events:none}
  .fiche{grid-template-columns:minmax(0,1fr)}.vue{max-width:340px;width:100%}
  #grille{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
  .q{grid-template-columns:1fr}.choix label{flex:1;justify-content:center;padding:0 8px}
@@ -819,8 +823,9 @@ progress{width:100%;height:12px;accent-color:#7a2a90}
   <div id="couches" class="carton" hidden>
     <fieldset><legend>Fond</legend><label><input type="radio" name="fond" value="plan" checked>Plan IGN</label><label><input type="radio" name="fond" value="photo">Photo aérienne</label></fieldset>
     <fieldset><legend>Par-dessus</legend><label><input type="checkbox" id="c-pub" checked>Forêts publiques (ONF)</label><label><input type="checkbox" id="c-ess">Types de forêt</label><label><input type="checkbox" id="c-rel">Relief LiDAR</label><label><input type="checkbox" id="c-obs" checked>Observations voisines</label></fieldset>
+    <button id="c-fermer" class="plein large">Voir la carte</button>
   </div>
-  <aside id="panneau" class="carton" aria-live="polite"></aside>
+  <aside id="volet" class="carton"><button id="poignee" aria-expanded="true" aria-controls="panneau" aria-label="Réduire le panneau pour voir la carte"><span></span></button><div id="panneau" aria-live="polite"></div></aside>
 </section>
 <section id="v-especes" class="page" hidden>
   <header class="tete"><h1>Reconnaître, et surtout écarter</h1><p>Chaque comestible est présenté avec ses sosies dangereux. Les dessins montrent les critères, ils ne servent pas à identifier.</p></header>
@@ -838,7 +843,7 @@ progress{width:100%;height:12px;accent-color:#7a2a90}
   <article><h2>À table</h2><ul><li>Jamais cru.</li><li>Cuisez chaque espèce séparément : 20 à 30 minutes à la poêle, ou 15 minutes à l’eau bouillante en jetant l’eau.</li><li>150 à 200 g par adulte et par semaine.</li><li>Pas pour les jeunes enfants, les femmes enceintes ni les personnes âgées.</li></ul></article>
   </div>
   <div class="droit"><h2>Ce que dit la loi</h2>
-  <dl><div><dt>Forêt publique</dt><dd>La cueillette est présumée autorisée jusqu’à <b>5 litres</b>, sauf règle contraire.</dd></div><div><dt>Forêt privée</dt><dd>Les champignons appartiennent au propriétaire. Demandez son accord.</dd></div><div><dt>Au-delà de 10 litres</dt><dd>Sans autorisation, c’est un délit, comme pour les truffes quelle que soit la quantité.</dd></div><div><dt>Arrêtés locaux</dt><dd>Jours, espèces et quantités peuvent être limités. Renseignez-vous en mairie ou à la préfecture.</dd></div></dl></div>
+  <dl><div><dt>Forêt publique</dt><dd>La cueillette est présumée autorisée jusqu’à <b>5 litres</b>, sauf règle contraire.</dd></div><div><dt>Forêt privée</dt><dd>Les champignons appartiennent au propriétaire. Demandez son accord.</dd></div><div><dt>Au-delà de 10 litres</dt><dd>Sans autorisation, c’est un délit.</dd></div><div><dt>Truffes</dt><dd>Toujours avec l’accord du propriétaire, même pour une seule. La récolte peut avoir des dates fixées localement.</dd></div><div><dt>Arrêtés locaux</dt><dd>Jours, espèces et quantités peuvent être limités. Renseignez-vous en mairie ou à la préfecture.</dd></div></dl></div>
   <details><summary>Sources</summary><ul>
   <li><a href="https://www.service-public.gouv.fr/particuliers/actualites/A15186?lang=fr">Service-public.gouv.fr, octobre 2026</a> : consignes, conservation, cuisson, numéros.</li>
   <li><a href="https://www.anses.fr/fr/content/cueillette-des-champignons-vigilance-face-aux-risques-dintoxications">Anses, septembre 2025</a> : confusions et intoxications.</li>
@@ -849,6 +854,7 @@ progress{width:100%;height:12px;accent-color:#7a2a90}
   <li>Descriptions des espèces : l’article Wikipédia lié depuis chaque fiche.</li>
   <li>Relief et hauteur des arbres : <a href="https://www.data.gouv.fr/datasets/mnh-lidar-hd">LiDAR HD de l’IGN</a> (Licence Ouverte 2.0).</li>
   <li>Densité des arbres : des études en <a href="https://link.springer.com/doi/10.1186/s40663-019-0211-1">pinède</a> et sur le <a href="https://italianmycology.unibo.it/article/download/16464/15846/65590">cèpe</a> trouvent plus de champignons à densité moyenne. Les seuils de couvert, de creux et d’ensoleillement utilisés ici sont des approximations.</li>
+  <li>Truffes : <a href="https://www.ofme.org/documents/ForetPrivee/srgs/435210.pdf">fiche sylvicole PACA</a>, <a href="https://ofme.org/documents/Sylvi/20040800_ForetEntrepriseN158_SylvicultureTruffiere-part1.pdf">Forêt-entreprise n° 158</a>, <a href="https://eforown.ctfc.cat/pdf/56_Cultiver_des_truffes.pdf">CTFC</a>.</li>
   <li>Sols : <a href="https://www.gissol.fr/">INRAE et Gis Sol</a>, carte au 1/250 000. pH estimé : SoilGrids, ISRIC (CC BY 4.0).</li>
   <li>Météo : <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Seuils de pluie et de température : <a href="https://www.biorxiv.org/content/10.64898/2025.12.12.693895.full.pdf">étude de dix ans sur le cèpe en hêtraie</a>, prépublication. Leur extension aux autres espèces est une approximation.</li>
   <li>Observations et saisons : <a href="https://www.gbif.org/">GBIF.org</a>, qui rassemble notamment iNaturalist. Une espèce rare ou discrète y manque souvent.</li>
@@ -1088,6 +1094,12 @@ const BESOINS={'pied-de-mouton':{eau:'humide',gel:1},trompette:{eau:'humide'},gi
 const SOLS={PODZOSOL:['sable acide et pauvre','acide'],ALOCRISOL:['sol acide','acide'],RANKOSOL:['sol mince et acide sur roche','acide'],VERACRISOL:['limons acides et profonds','acide'],CALCOSOL:['sol calcaire','calcaire'],CALCISOL:['sol riche en calcium','calcaire'],RENDOSOL:['sol mince sur calcaire','calcaire'],RENDISOL:['sol mince riche en calcium','calcaire'],DOLOMITOSOL:['sol sur dolomie','calcaire'],BRUNISOL:['sol brun, équilibré'],LUVISOL:['limons lessivés'],NEOLUVISOL:['limons un peu lessivés'],FLUVIOSOL:['alluvions de vallée',null,1],COLLUVIOSOL:['terre accumulée en bas de pente'],LITHOSOL:['roche presque à nu'],FERSIALSOL:['terre rouge méditerranéenne'],REDOXISOL:['sol gorgé d’eau par périodes',null,1],REDUCTISOL:['sol gorgé d’eau',null,1],PLANOSOL:['sol à fond imperméable',null,1],REGOSOL:['roche meuble, peu évoluée'],PEYROSOL:['sol très caillouteux'],ARENOSOL:['sol sableux'],PELOSOL:['argile lourde',null,1],ANDOSOL:['sol volcanique'],HISTOSOL:['tourbe',null,1],ORGANOSOL:['sol riche en humus']};
 // Structure cherchée au LiDAR. ombre : préfère un couvert dense ; clair : lisières, clairières, bois clairs (d'après les fiches).
 const STRUCTURE={trompette:'ombre','chanterelle-tube':'ombre','pied-de-mouton':'ombre',cepe:'clair',coulemelle:'clair',morille:'clair',lactaire:'clair',gyromitre:'clair','entolome-livide':'clair','bolet-satan':'clair'};
+// Truffes : besoins d'après le CNPF-SRGS PACA, Forêt-entreprise n° 158, le CTFC et Jaillard et al. alt : altitude maximale.
+const TRUFFES=[
+{id:'truffe-noire',nom:'Truffe noire',latin:'Tuber melanosporum',gbif:5258468,mois:[12,1,2,3],saison:'décembre à mars',alt:1200,arbres:['chene','pin','hetre'],dessin:{f:'truffe',c:'#2a2320'}},
+{id:'truffe-bourgogne',nom:'Truffe de Bourgogne',latin:'Tuber uncinatum',gbif:7364443,mois:[9,10,11,12,1],saison:'mi-septembre à janvier',alt:1600,ombre:1,arbres:['chene','hetre','pin'],dessin:{f:'truffe',c:'#3d3029'}},
+{id:'truffe-ete',nom:'Truffe d’été',latin:'Tuber aestivum',gbif:7364443,mois:[5,6,7,8,9],saison:'mai à septembre',alt:1600,arbres:['chene','pin','hetre'],dessin:{f:'truffe',c:'#4a3b30'}},
+{id:'truffe-brumale',nom:'Truffe brumale',latin:'Tuber brumale',gbif:5258455,mois:[1,2,3],saison:'mi-janvier à mars',alt:1200,arbres:['chene','pin','hetre'],dessin:{f:'truffe',c:'#352a2a'}}];
 </script>
 <script>'use strict';{
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
@@ -1156,6 +1168,8 @@ function champi(d){
   s+=`<clipPath id="${id}c"><path d="${cap}"/></clipPath><path d="${cap}" fill="${d.c}"/><g clip-path="url(#${id}c)">`;
   for(let r=0;r<8;r++)for(let c=0;c<7;c++){const x=52+c*17+(r%2)*8.5,y=26+r*14;s+=`<path d="M${x} ${y-7}l6 4v7l-6 5-6-5v-7z" fill="#5a3b1c"/><path d="M${x} ${y-4}l4 3v4l-4 3z" fill="#7c5629"/>`}
   s+=`</g><path d="${cap}" fill="none" stroke="#6f4d23" stroke-width="2"/>`;
+ }else if(d.f==='truffe'){
+  const cap='M42 118C36 80 66 58 98 60S160 74 160 112 136 166 98 166 48 156 42 118Z';s+=`<clipPath id="${id}c"><path d="${cap}"/></clipPath><path d="${cap}" fill="${d.c}"/><g clip-path="url(#${id}c)">`;for(let j=0;j<9;j++)for(let i=0;i<10;i++){const x=38+i*14+(j%2)*7,y=60+j*13;s+=`<path d="M${x} ${y-6}l6 5-2 7h-8l-2-7z" fill="#ffffff14" stroke="#00000070"/>`}s+=`<path d="M130 50h50v130h-70q34-60 20-130z" fill="#00000038"/></g>`;
  }else{
   s+=pied(110);s+=`<path d="M48 112C30 96 40 72 54 70 52 46 78 32 94 42 108 26 138 34 142 54 164 58 170 88 152 106 140 124 116 116 104 120 86 128 60 126 48 112Z" fill="${d.c}" stroke="${o}" stroke-width="1.500"/><g fill="none" stroke="#3f1c0e" stroke-width="4" stroke-linecap="round"><path d="M60 98c12 6 18-6 10-14s2-20 14-14 4 22 14 24"/><path d="M92 54c10-4 18 4 12 14s6 18 16 10 14-14 20-6"/><path d="M112 108c0-12 14-14 22-8M80 112c6-8 14-6 18 0M58 80c-4 2-6 6-4 10"/></g>`;
  }
@@ -1217,8 +1231,13 @@ function carte(){if(map){map.invalidateSize();return}
  map.on('moveend',()=>{const c=map.getCenter();mem.vue=[+c.lat.toFixed(5),+c.lng.toFixed(5),map.getZoom()];try{localStorage.setItem(CLE,JSON.stringify(mem))}catch{}});
  map.on('click',e=>{fermer();choisir(e.latlng)});
  coucheCoins=L.layerGroup().addTo(map);marques();accueilCarte()}
-const fermer=()=>{$('#couches').hidden=true;$('#b-couches').setAttribute('aria-expanded','false');$('#lieux').hidden=true};
-$('#b-couches').onclick=()=>{const h=$('#couches').hidden;fermer();$('#couches').hidden=!h;$('#b-couches').setAttribute('aria-expanded',h)};
+const fermer=()=>{$('#couches').hidden=true;$('#v-carte').classList.remove('couches-ouvertes');$('#b-couches').setAttribute('aria-expanded','false');$('#lieux').hidden=true};
+$('#b-couches').onclick=()=>{const h=$('#couches').hidden;fermer();$('#couches').hidden=!h;$('#v-carte').classList.toggle('couches-ouvertes',h);$('#b-couches').setAttribute('aria-expanded',h)};
+$('#c-fermer').onclick=()=>{fermer();$('#b-couches').focus()};
+const replier=(o,force)=>{if(o&&!force&&innerWidth>760)return;$('#volet').classList.toggle('reduit',o);$('#poignee').setAttribute('aria-expanded',!o);$('#poignee').setAttribute('aria-label',o?'Agrandir le panneau':'Réduire le panneau pour voir la carte')};
+{const b=$('#poignee');let y0=null,glisse=false;b.onclick=()=>{if(glisse){glisse=false;return}replier(!$('#volet').classList.contains('reduit'),1)};
+ b.addEventListener('touchstart',e=>{y0=e.touches[0].clientY;glisse=false},{passive:true});b.addEventListener('touchmove',e=>{if(y0===null)return;const d=e.touches[0].clientY-y0;if(Math.abs(d)>24){glisse=true;replier(d>0,1);y0=null}},{passive:true});b.addEventListener('touchend',()=>{y0=null;setTimeout(()=>glisse=false,350)});
+ $('#panneau').addEventListener('click',()=>{if($('#volet').classList.contains('reduit'))replier(false)},true)}
 function marques(){coucheCoins.clearLayers();
  mem.coins.forEach(c=>L.marker([c.lat,c.lng],{icon:icone(''),title:c.nom,alt:c.nom}).on('click',()=>voirCoin(c.id)).addTo(coucheCoins));
  if(mem.auto)L.marker([mem.auto.lat,mem.auto.lng],{icon:icone('auto'),title:'Ma voiture',alt:'Ma voiture'}).on('click',()=>accueilCarte()).addTo(coucheCoins)}
@@ -1226,7 +1245,7 @@ function direction(a,b){const r=Math.PI/180,y=Math.sin((b.lng-a.lng)*r)*Math.cos
  const deg=(Math.atan2(y,x)/r+360)%360,m=L.latLng(a).distanceTo(b);
  return `${m<1000?Math.round(m/10)*10+' m':(m/1000).toFixed(1).replace('.',',')+' km'} vers ${['le nord','le nord-est','l’est','le sud-est','le sud','le sud-ouest','l’ouest','le nord-ouest'][Math.round(deg/45)%8]}`}
 function accueilCarte(){pt=null;finGuide();coucheScan?.remove();ptM?.remove();couchePts?.remove();couchePts=null;const p=$('#panneau');
- p.innerHTML=`<button class="plein large" data-a="scan-moi">Chercher autour de moi</button>${scan?'<button class="clair large" data-a="scan-voir">Revoir ma dernière recherche</button>':''}<h2>Ou touchez une forêt</h2><p>L’application croise les arbres, le sol, le relief, la météo récente et les observations voisines pour estimer ce qui peut y pousser.</p>
+ p.innerHTML=`<button class="plein large" data-a="scan-moi">Chercher autour de moi</button>${scan?'<button class="clair large" data-a="scan-voir">Revoir ma dernière recherche</button>':''}<button class="clair large" data-a="scan-truffe">Trouver des terres à truffes</button><h2>Ou touchez une forêt</h2><p>L’application croise les arbres, le sol, le relief, la météo récente et les observations voisines pour estimer ce qui peut y pousser.</p>
  ${mem.auto?`<div class="coin"><button data-a="auto"><b>Ma voiture</b><small>${maPos?'À '+direction(maPos,mem.auto)+', à vol d’oiseau':'Localisez-vous pour connaître la direction'}</small></button><button class="lien" data-a="auto-x">Retirer</button></div>`:'<div class="actions"><button class="plein" data-a="garer">Marquer ma voiture ici</button></div>'}
  ${mem.coins.length?`<h3 style="margin-top:14px">Mes coins</h3>${mem.coins.map(c=>`<div class="coin"><button data-coin="${esc(c.id)}"><b>${esc(c.nom)}</b><small>${esc(jour(c.date))}${maPos?' · '+direction(maPos,c):''}</small></button></div>`).join('')}`:''}
  <div class="actions">${mem.coins.length?'<button class="lien" data-a="export">Exporter mes coins</button>':''}<button class="lien" data-a="import">Importer</button></div><p class="pos">Vos coins restent sur cet appareil. Pour analyser un lieu, ses coordonnées sont envoyées à l’IGN, et arrondies à 100 m environ aux services de météo, de sol et d’observations.</p>`}
@@ -1236,7 +1255,7 @@ const aujourdhui=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.ge
 const motsForet=t=>{const s=plat(t),r=new Set();[['chene','chene'],['hetre','hetre'],['chataignier','chataignier'],['pin(s)?\\b','pin'],['sapin','sapin'],['epicea','epicea'],['bouleau','bouleau'],['peupl','peuplier'],['frene','frene'],['feuillu','feuillu'],['conifere','conifere'],['mixte|melange','mixte'],['douglas|meleze|cedre','conifere']].forEach(([a,b])=>new RegExp(a).test(s)&&r.add(b));
  if(['chene','hetre','chataignier','bouleau','peuplier','frene'].some(x=>r.has(x)))r.add('feuillu');if(['pin','sapin','epicea'].some(x=>r.has(x)))r.add('conifere');if(r.has('mixte')){r.add('feuillu');r.add('conifere')}return r};
 /* ---------- Conditions réelles autour d'un point ---------- */
-const lireJson=async(u,essai=0)=>{try{const r=await fetch(u,{signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error(r.status);return await r.json()}catch(e){if(essai||!navigator.onLine)throw e;await new Promise(f=>setTimeout(f,1500+Math.random()*1500));return lireJson(u,1)}};
+const lireJson=async(u,essai=0)=>{try{const r=await fetch(u,{signal:AbortSignal.timeout(14000)});if(!r.ok)throw Error(r.status);return await r.json()}catch(e){if(essai||!navigator.onLine)throw e;await new Promise(f=>setTimeout(f,1500+Math.random()*1500));return lireJson(u,1)}};
 const wfs=async(type,champs,geom,p)=>(await lireJson(`https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=${type}&OUTPUTFORMAT=application/json&COUNT=1&PROPERTYNAME=${champs}&CQL_FILTER=${encodeURIComponent(`INTERSECTS(${geom},SRID=4326;POINT(${p.lng.toFixed(6)} ${p.lat.toFixed(6)}))`)}`)).features?.[0]?.properties||null;
 const moy=t=>{t=t.filter(Number.isFinite);return t.length?t.reduce((a,b)=>a+b,0)/t.length:null},somme=t=>t.reduce((a,b)=>a+(b||0),0);
 const nb=(x,d=0)=>x.toFixed(d).replace('.',',');
@@ -1246,7 +1265,7 @@ const SOURCES={
  statut:p=>wfs('ONF.FORETS_PUBLIQUES:ONF_FORETS_PUBLIQUES','llib_frt,cdom_frt','geom',p),
  async sol(p){const s=await wfs('INRAE_CARTE-SOLS:sols_dominants_france_metropolitaine','nom_sol_dominant,pourcent_sol_dominant','the_geom_l93',p);if(!s)return null;
   const noms=s.nom_sol_dominant.split('-'),i=SOLS[noms[0]]||['sol peu courant'],o={nom:s.nom_sol_dominant,part:s.pourcent_sol_dominant,desc:i[0],ph:i[1]||null,humide:noms.some(n=>SOLS[n]?.[2])};
-  if(!o.ph)try{const q=await lireJson(`https://rest.isric.org/soilgrids/v2.0/properties/query?lon=${p.lng.toFixed(3)}&lat=${p.lat.toFixed(3)}&property=phh2o&depth=5-15cm&value=mean`),v=q.properties.layers[0].depths[0].values.mean;if(v){o.val=v/10;o.ph=o.val<=5.8?'acide':o.val>=6.8?'calcaire':'neutre'}}catch{}
+  if(!o.ph||p.argile)try{const q=await(await fetch(`https://rest.isric.org/soilgrids/v2.0/properties/query?lon=${p.lng.toFixed(3)}&lat=${p.lat.toFixed(3)}&property=phh2o&property=clay&depth=5-15cm&value=mean`,{signal:AbortSignal.timeout(9000)})).json(),lit=n=>q.properties.layers.find(l=>l.name===n)?.depths[0].values.mean,v=lit('phh2o');if(lit('clay'))o.argile=lit('clay')/10;if(v&&!o.ph){o.val=v/10;o.ph=o.val<=5.8?'acide':o.val>=6.8?'calcaire':'neutre'}}catch{}
   return o},
  async relief(p){const d=60,dx=d/(111320*Math.cos(p.lat*Math.PI/180)),dy=d/111320,P=[[0,0],[dx,0],[-dx,0],[0,dy],[0,-dy]];
   const z=(await lireJson(`https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json?lon=${P.map(q=>(p.lng+q[0]).toFixed(6)).join('|')}&lat=${P.map(q=>(p.lat+q[1]).toFixed(6)).join('|')}&resource=ign_rge_alti_wld&delimiter=|&zonly=true`)).elevations;
@@ -1273,7 +1292,7 @@ function juger(e,C=cond){const b=BESOINS[e.id]||{},pour=[],contre=[],m=moisChois
  if(b.eau==='sec'&&/^sud/.test(R?.expo||'')){n+=1;pour.push('Versant ensoleillé')}
  if(V&&!V.erreur){const k=V.par[e.id];if(k){n+=k>=5?2:1;pour.push(`Vu ${k} fois à moins de 10 km`)}else if(V.total>=1000){n-=1;contre.push('Jamais signalé à moins de 10 km')}}
  return{e,n,pour,contre,bloque,niv:bloque?0:n>=5?2:n>=2?1:0}}
-async function choisir(p){finGuide();coucheScan?.remove();pt=p;moisChoisi=ceMois();cond={};ptM?.remove();ptM=L.marker(p,{icon:icone('point'),alt:'Point choisi'}).addTo(map);$('#panneau').scrollTop=0;analyse();if(innerWidth<=760){const h=map.getSize().y,y=map.latLngToContainerPoint(p).y;if(y>h*.42||y<120)map.panBy([0,y-h*.32])}
+async function choisir(p){replier(false);finGuide();coucheScan?.remove();pt=p;moisChoisi=ceMois();cond={};ptM?.remove();ptM=L.marker(p,{icon:icone('point'),alt:'Point choisi'}).addTo(map);$('#panneau').scrollTop=0;analyse();if(innerWidth<=760){const h=map.getSize().y,y=map.latLngToContainerPoint(p).y;if(y>h*.42||y<120)map.panBy([0,y-h*.32])}
  await Promise.all(Object.entries(SOURCES).map(async([k,f])=>{let r;try{r=await f(p)}catch{r={erreur:1}}if(pt!==p)return;cond[k]=r;if(k==='vus')observations(r);if($('[data-analyse]'))analyse()}))}
 function observations(v){couchePts?.remove();couchePts=L.layerGroup();if(v?.points)v.points.forEach(x=>{const b=document.createElement('div'),t=document.createElement('b'),a=document.createElement('a');t.textContent=x.e.nom;a.textContent=x.date?'Observation du '+jour(x.date):'Voir l’observation';a.href=x.ref;a.target='_blank';a.rel='noopener';b.append(t,document.createElement('br'),a);
   L.circleMarker([x.lat,x.lng],{radius:7,weight:2,color:'#fff',fillColor:x.e.statut==='comestible'?'#f2a20c':'#a81f1c',fillOpacity:1,bubblingMouseEvents:false}).bindPopup(b).addTo(couchePts)});if($('#c-obs').checked)couchePts.addTo(map)}
@@ -1287,6 +1306,7 @@ function analyse(){const P=$('#panneau'),ouverts=new Set($$('#panneau details[op
   ['Ensoleillement',ok(M)?`<b>${nb(M.soleil,1)} h par jour</b> sur 10 jours. Aujourd’hui ${nb(M.soleilJ,1)} h`:etatDe(M)],
   ['Relief',ok(R)?`<b>${nb(R.alt)} m</b> ${R.expo?`Versant ${R.expo}, pente ${nb(R.pente)} %`:'Terrain presque plat'}`:etatDe(R)],
   ['Sol dominant',ok(S)?`<b>${esc(S.desc[0].toUpperCase()+S.desc.slice(1))}</b> ${esc(S.nom.toLowerCase())}, ${Number(S.part)} % du secteur${S.val?`. pH estimé ${nb(S.val,1)}`:''}`:etatDe(S)],
+  ['Truffes',ok(S)?S.ph==='calcaire'?'<b>Sol calcaire</b> Terrain envisageable':S.ph==='acide'?'<b>À exclure</b> Sol trop acide':'<b>Peu probable</b> Calcaire non établi':etatDe(S)],
   ['Observations, 10 km',ok(V)?`<b>${Object.values(V.par).reduce((a,b)=>a+b,0)}</b> des espèces suivies, sur ${V.total.toLocaleString('fr-FR')} champignons signalés en 20 ans`:etatDe(V)]];
  const droit=T===undefined?'':T?.erreur?'':T?`<p><b>${esc(T.llib_frt)}</b> : forêt publique, cueillette présumée autorisée jusqu’à 5 litres. Vérifiez les arrêtés locaux.</p>`:'<p>Aucune forêt publique répertoriée ici. Le terrain est sans doute privé : demandez l’accord du propriétaire.</p>';
  let listes='';
@@ -1308,28 +1328,29 @@ async function lidar(q,p,demi,N){const R=6378137,x=p.lng*Math.PI/180*R,y=Math.lo
  const u=`https://data.geopf.fr/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=${LIDAR(q)}&STYLES=&CRS=EPSG:3857&BBOX=${x-k},${y-k},${x+k},${y+k}&WIDTH=${N}&HEIGHT=${N}&FORMAT=image/x-bil;bits=32`;
  for(let i=0;;i++)try{const r=await fetch(u,{signal:AbortSignal.timeout(40000)});if(!r.ok)throw Error(r.status);const b=await r.arrayBuffer();if(b.byteLength!==N*N*4)throw Error('format');return new Float32Array(b)}catch(e){if(i||!navigator.onLine)throw e}}
 async function polygones(type,champs,geom,p,demi){const a=demi/111320,o=a/Math.cos(p.lat*Math.PI/180),c=[[-1,-1],[1,-1],[1,1],[-1,1],[-1,-1]].map(([i,j])=>`${(p.lng+i*o).toFixed(6)} ${(p.lat+j*a).toFixed(6)}`).join(',');
- return (await lireJson(`https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=${type}&OUTPUTFORMAT=application/json&SRSNAME=EPSG:4326&COUNT=300&PROPERTYNAME=${champs},${geom}&CQL_FILTER=${encodeURIComponent(`INTERSECTS(${geom},SRID=4326;POLYGON((${c})))`)}`)).features.filter(f=>f.geometry).map(f=>({p:f.properties,g:f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.coordinates}))}
+ return (await lireJson(`https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=${type}&OUTPUTFORMAT=application/json&SRSNAME=EPSG:4326&COUNT=1000&PROPERTYNAME=${champs},${geom}&CQL_FILTER=${encodeURIComponent(`INTERSECTS(${geom},SRID=4326;POLYGON((${c})))`)}`)).features.filter(f=>f.geometry).map(f=>{const g=f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.coordinates;return{p:f.properties,g:g.map(a=>{let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const[x,y]of a[0]){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}a.b=[x0,x1,y0,y1];return a})}})}
 const dansAnneau=(x,y,r)=>{let d=false;for(let i=0,j=r.length-1;i<r.length;j=i++)if(r[i][1]>y!==r[j][1]>y&&x<(r[j][0]-r[i][0])*(y-r[i][1])/(r[j][1]-r[i][1])+r[i][0])d=!d;return d};
-const trouver=(L,x,y)=>L.find(f=>f.g.some(a=>dansAnneau(x,y,a[0])&&!a.slice(1).some(t=>dansAnneau(x,y,t))))?.p||null;
+const trouver=(L,x,y)=>L.find(f=>f.g.some(a=>x>=a.b[0]&&x<=a.b[1]&&y>=a.b[2]&&y<=a.b[3]&&dansAnneau(x,y,a[0])&&!a.slice(1).some(t=>dansAnneau(x,y,t))))?.p||null;
 /* Rayonnement direct reçu dans la journée par une pente, comparé à un terrain plat (soleil au milieu du mois). */
 function soleilRelatif(lat,mois){const f=lat*Math.PI/180,dec=-23.44*Math.PI/180*Math.cos(2*Math.PI*((mois-1)*30.4+25)/365),S=[];let plat=0;
  for(let h=-8;h<=8;h+=.5){const w=h*Math.PI/12,z=Math.sin(f)*Math.sin(dec)+Math.cos(f)*Math.cos(dec)*Math.cos(w);if(z>.03){const e=-Math.cos(dec)*Math.sin(w),n=Math.cos(f)*Math.sin(dec)-Math.sin(f)*Math.cos(dec)*Math.cos(w);S.push([e,n,z]);plat+=z}}
  return(ge,gn)=>{const l=Math.hypot(ge,gn,1);let t=0;for(const[e,n,z]of S)t+=Math.max(0,(-ge*e-gn*n+z)/l);return t/plat}}
-function reglerScan(p,acc){finGuide();coucheScan?.remove();const m=scan||{};reglage={p,acc:acc??null};pt=p;ptM?.remove();ptM=null;
+function reglerScan(p,acc,truffe){replier(false);finGuide();coucheScan?.remove();const m=scan||{},T=truffe??!!TRUFFES.some(t=>t.id===m.cible||m.cible==='truffes');reglage={p,acc:acc??null};pt=p;ptM?.remove();ptM=null;
  coucheScan=L.layerGroup().addTo(map);const cercle=L.circle(p,{radius:250,color:'#5b1a6e',weight:2,fill:false,interactive:false}).addTo(coucheScan);
- $('#panneau').innerHTML=`<h2>Chercher autour ${acc!=null?'de moi':'de ce point'}</h2>${acc!=null?`<p>Position connue à ${Math.round(acc)} m près.${acc>30?' Attendez une meilleure réception, dans une clairière si possible.':''}</p>`:''}
- <fieldset class="champ"><legend>Rayon</legend><div class="choix">${[100,250,500].map(r=>`<label><input type="radio" name="rayon" value="${r}" ${r===(m.r||250)?'checked':''}>${r} m</label>`).join('')}</div></fieldset>
- <label class="champ" for="s-esp"><span>Champignon</span><select id="s-esp"><option value="">Tous les comestibles suivis</option>${ESPECES.filter(e=>e.statut==='comestible').map(e=>`<option value="${e.id}" ${m.cible===e.id?'selected':''}>${e.nom}</option>`).join('')}</select></label>
+ $('#panneau').innerHTML=`<h2>Chercher autour ${acc!=null?'de moi':'de ce point'}</h2><fieldset class="champ"><legend>Je cherche</legend><div class="choix"><label><input type="radio" name="genre" id="g-c" value="c" ${T?'':'checked'}>Champignons</label><label><input type="radio" name="genre" id="g-t" value="t" ${T?'checked':''}>Truffes</label></div></fieldset>${acc!=null?`<p>Position connue à ${Math.round(acc)} m près.${acc>30?' Attendez une meilleure réception, dans une clairière si possible.':''}</p>`:''}
+ <fieldset class="champ"><legend>Rayon</legend><div class="choix">${[100,250,500,1500].map(r=>`<label><input type="radio" name="rayon" value="${r}" ${r===(m.r||250)?'checked':''}>${r>999?'1,5 km':r+' m'}</label>`).join('')}</div></fieldset>
+ <label class="champ" for="s-esp"><span>Champignon</span><select id="s-esp"></select></label>
  <label class="champ" for="s-mois"><span>Période</span><select id="s-mois">${MOIS.map((x,i)=>`<option value="${i+1}" ${i+1===(m.mois||moisChoisi)?'selected':''}>${x[0].toUpperCase()+x.slice(1)}${i+1===ceMois()?' (maintenant)':''}</option>`).join('')}</select></label>
  <div class="actions"><button class="plein" data-a="scan-go">Lancer la recherche</button><button class="clair" data-a="retour">Annuler</button></div><p class="pos">Télécharge 1 à 5 Mo. Le résultat reste utilisable sans réseau tant que la page est ouverte.</p>`;
+ const listeEsp=()=>{const t=$('#g-t').checked;$('#s-esp').innerHTML=(t?[['truffes','Toutes les truffes'],...TRUFFES.map(e=>[e.id,e.nom])]:[['','Tous les comestibles suivis'],...ESPECES.filter(e=>e.statut==='comestible').map(e=>[e.id,e.nom])]).map(([v,n])=>`<option value="${v}" ${m.cible===v?'selected':''}>${n}</option>`).join('')};$$('[name=genre]').forEach(x=>x.onchange=listeEsp);listeEsp();
  const maj=()=>{const r=+$('[name=rayon]:checked').value;cercle.setRadius(r);map.fitBounds(cercle.getBounds(),cadre())};$$('[name=rayon]').forEach(x=>x.onchange=maj);maj()}
-const cadre=()=>innerWidth<=760?{paddingTopLeft:[10,70],paddingBottomRight:[10,map.getSize().y*.54]}:{paddingTopLeft:[390,20],paddingBottomRight:[80,20]};
+const cadre=()=>innerWidth<=760?{paddingTopLeft:[10,70],paddingBottomRight:[10,$('#volet').classList.contains('reduit')?90:map.getSize().y*.54]}:{paddingTopLeft:[390,20],paddingBottomRight:[80,20]};
 async function lancerScan(){const r=+$('[name=rayon]:checked').value,cible=$('#s-esp').value,mois=+$('#s-mois').value,p=reglage.p,jeton=reglage,P=$('#panneau');moisChoisi=mois;
- const pas=r>250?20:10,marge=60,demi=r+marge,N=Math.min(600,Math.round(demi*2)),n=Math.round(demi*2/pas);
+ const truffe=cible==='truffes'||TRUFFES.some(t=>t.id===cible),pas=r>1000?50:r>250?20:10,marge=pas===50?100:60,demi=r+marge,N=Math.min(600,Math.round(demi*2)),n=Math.round(demi*2/pas);
  let faites=0;const T=8,etape=()=>{faites++;const b=$('#s-prog');if(b)b.value=faites};
  P.innerHTML=`<h2>Lecture du terrain…</h2><progress id="s-prog" max="${T}" value="0"></progress><p style="margin-top:10px">Relief et hauteur des arbres, peuplements, sols, météo et observations.</p><div class="actions"><button class="clair" data-a="retour">Annuler</button></div>`;
  const C={},suivreP=x=>x.then(v=>{etape();return v},e=>{etape();throw e});
- const R=await Promise.allSettled([lidar('MNT',p,demi,N),lidar('MNH',p,demi,N),polygones('LANDCOVER.FORESTINVENTORY.V2:formation_vegetale','essence,tfv','geom',p,demi),polygones('INRAE_CARTE-SOLS:sols_dominants_france_metropolitaine','nom_sol_dominant','the_geom_l93',p,demi),polygones('ONF.FORETS_PUBLIQUES:ONF_FORETS_PUBLIQUES','llib_frt','geom',p,demi),SOURCES.sol(p),SOURCES.meteo(p),SOURCES.vus(p)].map(suivreP));
+ const R=await Promise.allSettled([lidar('MNT',p,demi,N),lidar('MNH',p,demi,N),polygones('LANDCOVER.FORESTINVENTORY.V2:formation_vegetale','essence,tfv','geom',p,demi),polygones('INRAE_CARTE-SOLS:sols_dominants_france_metropolitaine','nom_sol_dominant','the_geom_l93',p,demi),polygones('ONF.FORETS_PUBLIQUES:ONF_FORETS_PUBLIQUES','llib_frt','geom',p,demi),SOURCES.sol({lat:p.lat,lng:p.lng,argile:truffe}),truffe?truffesVues(p):SOURCES.meteo(p),truffe?null:SOURCES.vus(p)].map(x=>Promise.resolve(x)).map(suivreP));
  if(reglage!==jeton||!$('#s-prog'))return;
  const v=R.map(x=>x.status==='fulfilled'?x.value:null),[mnt,mnh,forets,sols,publics,solC,meteo,vus]=v,echec=t=>{P.innerHTML=`<h2>Recherche impossible ici</h2><p>${t}</p><div class="actions"><button class="plein" data-a="scan-ici">Réessayer</button><button class="clair" data-a="retour">Fermer</button></div>`};
  if(!mnt||!mnh||!forets)return echec(navigator.onLine?'L’IGN n’a pas répondu. Réessayez dans un moment.':'Il faut du réseau pour lire le terrain. Lancez la recherche avant d’entrer en forêt.');
@@ -1339,19 +1360,19 @@ async function lancerScan(){const r=+$('[name=rayon]:checked').value,cible=$('#s
  let vides=0;for(let c=0;c<n*n;c++)if(Q[c]){Z[c]/=Q[c];H[c]/=Q[c];K[c]/=Q[c]}else{Z[c]=NaN;vides++}
  if(vides>n*n*.6)return echec('L’IGN n’a pas encore publié de relevé LiDAR pour ce secteur. L’analyse classique, en touchant la carte, reste disponible.');
  const vois=(A,i,j,d)=>{let s=0,k=0;for(let y=Math.max(0,j-d);y<=Math.min(n-1,j+d);y++)for(let x=Math.max(0,i-d);x<=Math.min(n-1,i+d);x++){const q=A[y*n+x];if(Number.isFinite(q)&&Q[y*n+x]){s+=q;k++}}return k?s/k:NaN};
- const expoSoleil=soleilRelatif(p.lat,mois),mx=1/(111320*Math.cos(p.lat*Math.PI/180)),my=1/111320,cand=ESPECES.filter(e=>cible?e.id===cible:e.statut==='comestible'),toxiques=ESPECES.filter(e=>e.statut!=='comestible');
- const cache=new Map(),base=(e,F,S,tag)=>{const k=e.id+tag;if(!cache.has(k))cache.set(k,juger(e,{foret:F,sol:S,meteo:meteo||{erreur:1},vus:vus||{erreur:1}}));return cache.get(k)};
+ const expoSoleil=soleilRelatif(p.lat,mois),mx=1/(111320*Math.cos(p.lat*Math.PI/180)),my=1/111320,cand=truffe?TRUFFES.filter(t=>cible==='truffes'||t.id===cible):ESPECES.filter(e=>cible?e.id===cible:e.statut==='comestible'),toxiques=ESPECES.filter(e=>e.statut!=='comestible');
+ const cache=new Map(),base=(e,F,S,tag)=>{const k=e.id+tag;if(!cache.has(k))cache.set(k,juger(e,{foret:F,sol:S,meteo:e.statut==='comestible'?meteo||{erreur:1}:undefined,vus:vus||{erreur:1}}));return cache.get(k)};
  const cases=[];
  for(let j=1;j<n-1;j++)for(let i=1;i<n-1;i++){const c=j*n+i,x=(i+.5)*pas-demi,y=demi-(j+.5)*pas;if(Math.hypot(x,y)>r||!Q[c])continue;
   const ge=(Z[c+1]-Z[c-1])/(2*pas),gn=(Z[c-n]-Z[c+n])/(2*pas);if(!Number.isFinite(ge+gn))continue;
   const lng=p.lng+x*mx,lat=p.lat+y*my,F=trouver(forets,lng,lat),s=sols&&trouver(sols,lng,lat),s0=s&&(SOLS[s.nom_sol_dominant.split('-')[0]]||[]),S=s?{ph:s0[1]||(solC?.val?solC.ph:null),humide:s.nom_sol_dominant.split('-').some(q=>SOLS[q]?.[2])}:solC;
   const k={x,y,ll:L.latLng(lat,lng),z:Z[c],h:H[c],couv:vois(K,i,j,1),pente:Math.hypot(ge,gn)*100,expo:ROSE[Math.round(((Math.atan2(-ge,-gn)*180/Math.PI+360)%360)/45)%8],creux:Z[c]-vois(Z,i,j,Math.round(40/pas)),soleil:expoSoleil(ge,gn),F,S,pub:publics?trouver(publics,lng,lat)?.llib_frt||null:undefined,tag:'|'+(F?F.tfv+F.essence:'-')+'|'+(S?S.ph+S.humide:'-')};
-  k.J=cand.map(e=>affiner(e,k,base(e,F,S,k.tag),vus)).filter(Boolean).sort((a,b)=>b.n-a.n);k.n=k.J[0]?.n??-9;cases.push(k)}
+  k.tout=truffe?TRUFFES.map(t=>noterTruffe(t,k,mois,solC,meteo)):ESPECES.map(e=>affiner(e,k,base(e,F,S,k.tag),vus));k.i=i;k.j=j;k.J=k.tout.filter(x=>x&&cand.includes(x.e)).sort((a,b)=>b.n-a.n);k.n=k.J[0]?.n??-9;cases.push(k)}
  // les meilleures zones : maxima lissés, espacés
  const G=new Map(cases.map(k=>[Math.round((k.x+demi)/pas-.5)+','+Math.round((demi-k.y)/pas-.5),k]));
  for(const[c,k]of G){const[i,j]=c.split(',').map(Number);let s=0,m=0;for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++){const q=G.get((i+x)+','+(j+y));s+=Math.max(-2,q?q.n:-2);m++}k.l=s/m+(k.n>0?k.n*.25:0)}
- const zones=[],ecart=Math.max(30,r/5);for(const k of cases.filter(k=>k.n>=2).sort((a,b)=>b.l-a.l||Math.hypot(a.x,a.y)-Math.hypot(b.x,b.y))){if(zones.length>=5)break;if(zones.every(z=>Math.hypot(z.x-k.x,z.y-k.y)>=ecart)){k.tox=toxiques.filter(e=>{const J=base(e,k.F,k.S,k.tag);return!J.bloque}).slice(0,20);zones.push(k)}}
- scan={p,r,cible,mois,pas,cases,zones,n,demi,meteo,vus,solOk:!!(sols||solC)};voirScan()}
+ const zones=[],ecart=Math.max(30,r/5),seuilZ=truffe?4:2;for(const k of cases.filter(k=>k.n>=seuilZ).sort((a,b)=>b.l-a.l||Math.hypot(a.x,a.y)-Math.hypot(b.x,b.y))){if(zones.length>=5)break;if(zones.every(z=>Math.hypot(z.x-k.x,z.y-k.y)>=ecart)){k.tox=truffe?[]:toxiques.filter(e=>{const J=base(e,k.F,k.S,k.tag);return!J.bloque}).slice(0,20);zones.push(k)}}
+ scan={p,r,cible,mois,pas,cases,zones,n,demi,truffe,solC,meteo,vus,nuages:null,solOk:!!(sols||solC)};voirScan()}
 /* Ajuste la note du secteur avec ce que le LiDAR montre dans la case. */
 function affiner(e,k,J,vus){if(J.bloque)return null;const b=BESOINS[e.id]||{},t=STRUCTURE[e.id],plus=[],moins=[];let n=J.n;
  if(k.pente>60)return null;
@@ -1365,20 +1386,70 @@ function affiner(e,k,J,vus){if(J.bloque)return null;const b=BESOINS[e.id]||{},t=
  if(b.eau==='sec'){n+=Math.max(-.75,Math.min(1,(k.soleil-1)*4));if(k.soleil>1.12){plus.push('Pente bien ensoleillée')}if(k.creux<-1){n-=1;moins.push('Creux humide')}}
  const pres=vus?.points?.filter(o=>o.e.id===e.id&&L.latLng(o).distanceTo(k.ll)<=100).length;if(pres){n+=1.5;plus.push('Déjà signalé à moins de 100 m')}
  return{e,n,plus,moins,J}}
-function voirScan(){if(!scan)return accueilCarte();finGuide();reglage=null;pt=scan.p;const{p,r,cases,zones,pas,cible,mois}=scan;coucheScan?.remove();couchePts?.remove();ptM?.remove();coucheScan=L.layerGroup().addTo(map);
- const D=Math.ceil(r/pas)*2+2,cv=document.createElement('canvas');cv.width=cv.height=D;const g=cv.getContext('2d'),tri=cases.map(k=>k.n).sort((a,b)=>b-a);
- cases.forEach(k=>{const h=tri.findIndex(v=>v<=k.n),q=tri.findIndex(v=>v<k.n),rang=(h+(q<0?tri.length:q))/2/tri.length;if(k.n<2||rang>.35)return;const f=1-rang/.35;g.fillStyle=`rgba(${Math.round(240-110*f)},${Math.round(150-140*f)},${Math.round(60+70*f)},${.45+.35*f})`;g.fillRect(Math.floor(k.x/pas)+D/2,D/2-1-Math.floor(k.y/pas),1,1)});
- const a=D/2*pas/111320,o=a/Math.cos(p.lat*Math.PI/180);L.imageOverlay(cv.toDataURL(),[[p.lat-a,p.lng-o],[p.lat+a,p.lng+o]],{className:'pixels',interactive:false}).addTo(coucheScan);
+function voirScan(){if(!scan)return accueilCarte();finGuide();reglage=null;pt=scan.p;const{p,r,cases,zones,pas,cible,mois,truffe}=scan;coucheScan?.remove();couchePts?.remove();ptM?.remove();coucheScan=L.layerGroup().addTo(map);
+ preparerNuages();
  L.circle(p,{radius:r,color:'#5b1a6e',weight:2,fill:false,interactive:false}).addTo(coucheScan);
  zones.forEach((z,i)=>L.marker(z.ll,{icon:L.divIcon({className:'',html:`<div class="zone">${i+1}</div>`,iconSize:[34,34]}),alt:'Zone '+(i+1),title:'Zone '+(i+1)}).on('click',()=>guider(i)).addTo(coucheScan));
  map.fitBounds(L.latLng(p).toBounds(r*2),cadre());
  const dep=maPos||p,forets=cases.filter(k=>k.F).length/Math.max(1,cases.length);
- $('#panneau').innerHTML=`<h2>${zones.length?`${zones.length} ${zones.length>1?'zones':'zone'} à explorer`:'Aucune zone favorable'}</h2><p>${cible?parId[cible].nom:'Tous les comestibles suivis'}, ${MOIS[mois-1]}, rayon de ${r} m. Cases de ${pas} m.</p>
- ${zones.length?'':`<p>${cible&&!parId[cible].mois.includes(mois)?`${parId[cible].nom} : ce n’est pas la saison. Période habituelle : ${parId[cible].mois.map(m=>MOIS[m-1]).join(', ')}.`:forets<.05?'Il n’y a presque pas de forêt dans ce rayon. Élargissez ou déplacez-vous.':'Les arbres, le sol, la saison ou la météo ne conviennent pas ici. Essayez un autre rayon, un autre mois ou un autre endroit.'}</p>`}
+ $('#panneau').innerHTML=`<h2>${zones.length?`${zones.length} ${zones.length>1?'zones':'zone'} à explorer`:'Aucune zone favorable'}</h2><p>${nomCible(cible)}, ${MOIS[mois-1]}, rayon de ${r>999?'1,5 km':r+' m'}. Cases de ${pas} m.</p>${truffe?avisTruffe():''}<div id="nuages"></div>
+ ${zones.length?'':`<p>${truffe?'Aucune partie de ce rayon ne réunit un sol calcaire, un bon drainage et des arbres. Essayez un secteur calcaire.':cible&&!parId[cible].mois.includes(mois)?`${parId[cible].nom} : ce n’est pas la saison. Période habituelle : ${parId[cible].mois.map(m=>MOIS[m-1]).join(', ')}.`:forets<.05?'Il n’y a presque pas de forêt dans ce rayon. Élargissez ou déplacez-vous.':'Les arbres, le sol, la saison ou la météo ne conviennent pas ici. Essayez un autre rayon, un autre mois ou un autre endroit.'}</p>`}
  ${zones.map((z,i)=>`<button class="carte-z" data-zone="${i}"><span class="zone">${i+1}</span><span><b>${direction(dep,z.ll)}</b><small>${z.J.slice(0,3).map(x=>x.e.nom).join(', ')}</small><small>${[...new Set(z.J.slice(0,3).flatMap(x=>x.plus))].slice(0,3).join('. ')||(z.F?esc(z.F.essence||z.F.tfv):'')}${z.pub===null?'. <em>Hors forêt publique</em>':''}</small></span></button>`).join('')}
  <div class="actions"><button class="clair" data-a="scan-regler">Modifier la recherche</button><button class="clair" data-a="retour">Fermer</button></div>
- ${scan.meteo?'':'<p class="pos">Météo indisponible : elle n’est pas prise en compte.</p>'}${scan.solOk?'':'<p class="pos">Carte des sols indisponible : elle n’est pas prise en compte.</p>'}
- <p class="pos">Les couleurs marquent le meilleur tiers du terrain dans ce rayon, de l’orange au violet pour le plus favorable. Le LiDAR mesure le relief et la hauteur des arbres. Il ne voit ni les champignons ni la composition du sol. Celle-ci vient de la carte INRAE, bien moins fine.</p>`;$('#panneau').scrollTop=0}
+ ${scan.meteo||truffe?'':'<p class="pos">Météo indisponible : elle n’est pas prise en compte.</p>'}${scan.solOk?'':'<p class="pos">Carte des sols indisponible : elle n’est pas prise en compte.</p>'}
+ <p class="pos">Un nuage dense signale des conditions plus favorables. C’est un indice calculé, pas un pourcentage de chances mesuré. Le LiDAR mesure le relief et la hauteur des arbres. Il ne voit ni les champignons ni la composition du sol. Celle-ci vient de la carte INRAE, bien moins fine.</p>`;$('#panneau').scrollTop=0;dessinerNuages()}
+
+/* ---------- Nuages de probabilité ---------- */
+const TEINTES=['#d6006c','#0a5fd0','#e85d00','#5b1a9e','#007a70','#a30f1a','#7a5c00','#2f2f8f'];
+const indice=n=>1/(1+Math.exp(-(n-5.5)*1));
+const nomCible=c=>c==='truffes'?'Toutes les truffes':(parId[c]||TRUFFES.find(t=>t.id===c))?.nom||'Tous les comestibles suivis';
+/* Classe les espèces présentes dans le rayon : moyenne de leurs 10 % de cases les plus favorables. */
+function preparerNuages(){if(scan.liste)return;const T=scan.truffe?TRUFFES:ESPECES;
+ scan.liste=T.map((e,i)=>{const v=scan.cases.map(k=>k.tout[i]?indice(k.tout[i].n):0).sort((a,b)=>b-a),m=Math.max(1,v.length*.1|0);return{e,i,force:somme(v.slice(0,m))/m}}).filter(x=>x.force>.12).sort((a,b)=>b.force-a.force);
+ scan.liste.forEach((x,i)=>x.c=TEINTES[i%TEINTES.length]);
+ scan.nuages=scan.cible&&scan.cible!=='truffes'?scan.liste.filter(x=>x.e.id===scan.cible).map(x=>x.e.id):nuagesDistincts();
+ // teintes distinctes pour les nuages affichés au départ
+ scan.nuages.forEach((id,i)=>scan.liste.find(x=>x.e.id===id).c=TEINTES[i])}
+/* Au départ, seulement des nuages qui ne se recouvrent pas presque entièrement. */
+function nuagesDistincts(){const v=x=>scan.cases.map(k=>k.tout[x.i]?indice(k.tout[x.i].n):0),pris=[];
+ for(const x of scan.liste){if(!scan.truffe&&x.e.statut!=='comestible')continue;const a=v(x);if(pris.every(q=>{let mi=0,ma=0;a.forEach((y,i)=>{mi+=Math.min(y,q.a[i]);ma+=Math.max(y,q.a[i])});return mi/ma<.6}))pris.push({x,a});if(pris.length===3)break}
+ return pris.map(q=>q.x.e.id)}
+function couleurLibre(x){const pris=scan.liste.filter(y=>y!==x&&scan.nuages.includes(y.e.id)).map(y=>y.c);if(pris.includes(x.c))x.c=TEINTES.find(t=>!pris.includes(t))||x.c}
+function grilleNuage(x){const{n,cases}=scan;let A=new Float32Array(n*n);cases.forEach(k=>{const j=k.tout[x.i];if(j)A[k.j*n+k.i]=indice(j.n)});
+ for(let q=0;q<2;q++){const B=new Float32Array(n*n);for(let j=0;j<n;j++)for(let i=0;i<n;i++){let t=0,w=0;for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++){const y=j+b,z=i+a;if(y<0||z<0||y>=n||z>=n)continue;const p=(a?1:2)*(b?1:2);t+=A[y*n+z]*p;w+=p}B[j*n+i]=t/w}A=B}
+ return A}
+/* Une seule image : chaque point prend la couleur de l'espèce la mieux placée parmi celles affichées. */
+function imageNuages(X){const{n,demi,r}=scan,G=X.map(grilleNuage),C=X.map(x=>[1,3,5].map(i=>parseInt(x.c.slice(i,i+2),16))),D=Math.min(520,n*8),cv=document.createElement('canvas');cv.width=cv.height=D;const g=cv.getContext('2d'),I=g.createImageData(D,D),lim=r/demi*D/2;
+ for(let v=0;v<D;v++)for(let u=0;u<D;u++){const d=Math.hypot(u-D/2,v-D/2);if(d>lim)continue;const fx=Math.max(0,Math.min(n-1.001,(u+.5)/D*n-.5)),fy=Math.max(0,Math.min(n-1.001,(v+.5)/D*n-.5)),i=fx|0,j=fy|0,a=fx-i,b=fy-j;let p=0,q=0;
+  G.forEach((A,z)=>{const w=(A[j*n+i]*(1-a)+A[j*n+i+1]*a)*(1-b)+(A[(j+1)*n+i]*(1-a)+A[(j+1)*n+i+1]*a)*b;if(w>p){p=w;q=z}});
+  const t=Math.max(0,Math.min(1,(p-.2)/.7)),o=(v*D+u)*4;I.data.set([...C[q],255*.78*t*t*(3-2*t)*Math.min(1,(lim-d)/6)],o)}
+ g.putImageData(I,0,0);return cv.toDataURL()}
+let coucheNuages=null;
+function dessinerNuages(){const Z=$('#nuages');if(!scan||!coucheScan)return;coucheNuages?.remove();coucheNuages=L.layerGroup().addTo(coucheScan);
+ const p=scan.p,a=scan.demi/111320,o=a/Math.cos(p.lat*Math.PI/180),B=[[p.lat-a,p.lng-o],[p.lat+a,p.lng+o]];
+ const X=scan.nuages.map(id=>scan.liste.find(y=>y.e.id===id)).filter(Boolean);X.forEach(couleurLibre);if(X.length)L.imageOverlay(imageNuages(X),B,{interactive:false}).addTo(coucheNuages);
+ if(!Z)return;const mot=f=>f>.75?'forte':f>.5?'moyenne':'faible',puce=x=>{const on=scan.nuages.includes(x.e.id);return`<button class="nuage" data-nuage="${x.e.id}" aria-pressed="${on}"><i style="background:${on?x.c:'transparent'};border-color:${on?x.c:'currentColor'}"></i>${x.e.nom}<small>${mot(x.force)}</small></button>`},c=scan.liste.filter(x=>scan.truffe||x.e.statut==='comestible'),t=scan.liste.filter(x=>!scan.truffe&&x.e.statut!=='comestible');
+ Z.innerHTML=scan.liste.length?`<h3>Nuages de probabilité</h3><p class="pos">Touchez un nom pour afficher ou masquer son nuage, 4 au plus. À plusieurs, chaque endroit prend la couleur du mieux placé : affichez-en un seul pour voir toute son étendue.</p><div class="nuages">${c.map(puce).join('')}</div>${t.length?`<details data-k="tox" ${dessinerNuages.tox?'open':''}><summary>Nuages des toxiques (${t.length})</summary><div class="nuages">${t.map(puce).join('')}</div></details>`:''}`:'';
+ const d=Z.querySelector('details');if(d)d.ontoggle=()=>dessinerNuages.tox=d.open}
+
+/* ---------- Terres à truffes ---------- */
+const truffesVues=async p=>{const j=await lireJson(`https://api.gbif.org/v1/occurrence/search?geoDistance=${p.lat.toFixed(2)},${p.lng.toFixed(2)},30km&${TRUFFES.map(t=>'taxonKey='+t.gbif).join('&')}&limit=0&facet=taxonKey&facetLimit=50`),f=Object.fromEntries((j.facets[0]?.counts||[]).map(c=>[c.name,c.count]));return Object.fromEntries(TRUFFES.map(t=>[t.id,f[t.gbif]||0]))};
+/* Le calcaire et le drainage sont éliminatoires : sans eux, aucune truffe. */
+function noterTruffe(t,k,mois,solC,vues){const plus=[],moins=[];let n=0;const ph=k.S?.ph;
+ if(ph==='acide'||k.pente>60||k.couv<.04)return null;
+ if(ph==='calcaire'){n+=3;plus.push('Sol calcaire')}else{n-=1;moins.push('Calcaire non établi')}
+ if(k.S?.humide||k.creux<-2){n-=2.5;moins.push('Terrain qui retient l’eau')}else if(k.pente>=3&&k.pente<=35){n+=1;plus.push('Pente qui draine')}
+ if(solC?.argile>40){n-=1;moins.push('Sol très argileux')}
+ if(k.F){const m=motsForet([k.F.tfv,k.F.essence].join(' '));if(/pin maritime/i.test(k.F.essence||k.F.tfv||''))m.delete('pin');if(t.arbres.some(a=>m.has(a))){n+=1.5;plus.push('Arbres hôtes')}else if(m.has('feuillu')){n+=.5;plus.push('Feuillus, essence à vérifier')}else{n-=1.5;moins.push('Peu d’arbres hôtes')}}else{n+=.25;plus.push('Arbres hors forêt, essence à vérifier')}
+ if(t.ombre){n+=1.5-Math.abs(k.couv-.75)*4;if(k.couv>=.5&&k.couv<=.95)plus.push('Sous-bois à mi-ombre')}else{n+=1.5-Math.abs(k.couv-.3)*3;if(k.couv<=.6)plus.push('Arbres espacés, sol éclairé');else if(k.couv>.85)moins.push('Trop ombragé')}
+ if(!t.ombre){n+=Math.max(-1,Math.min(1,(k.soleil-1)*4));if(k.soleil>1.12)plus.push('Bien exposé au soleil')}
+ if(k.z>t.alt){n-=3;moins.push('Trop haut en altitude')}
+ if(vues?.[t.id]){n+=1;plus.push('Signalée à moins de 30 km')}
+ if(!t.mois.includes(mois))moins.push(`Récolte hors saison (${t.saison})`);
+ return{e:t,n,plus,moins,J:{pour:[]}}}
+function avisTruffe(){const S=scan.solC,m=scan.zones.length?Math.max(...scan.zones.map(z=>z.n)):0,ph=S?.ph,hors=TRUFFES.filter(t=>(scan.cible==='truffes'||t.id===scan.cible)&&t.mois.includes(scan.mois));
+ return`<div class="avis ${m>=6?'o':'r'}"><p><b>${m>=6?'Terrain favorable par endroits':m>=4?'Terrain envisageable, à confirmer':'Terrain peu propice'}.</b> ${S?.nom?`Au centre : ${esc(S.desc)}${ph==='acide'?', trop acide pour la truffe':ph==='calcaire'&&!/calcaire/.test(S.desc)?', calcaire':''}${S.val?`, pH estimé ${nb(S.val,1)}`:''}${S.argile?`, ${nb(S.argile)} % d’argile estimés`:''}.`:'Sol au centre inconnu.'}</p><p>${hors.length?`Mûre${hors.length>1?'s':''} en ${MOIS[scan.mois-1]} : ${hors.map(t=>t.nom[0].toLowerCase()+t.nom.slice(1)).join(', ')}.`:`Aucune n’est mûre en ${MOIS[scan.mois-1]}, mais le terrain se repère toute l’année.`}</p><p>Les truffes appartiennent au propriétaire du sol. En prendre sans son accord est puni comme un vol, même une seule et même en forêt publique.</p></div>`}
+const surPlace=`<h3>À vérifier sur place</h3><ul><li>Un « brûlé » : un cercle d’herbe rare ou absente autour d’un arbre. Il est net pour la truffe noire, discret pour celle de Bourgogne.</li><li>Du calcaire : quelques gouttes de vinaigre sur la terre doivent mousser.</li><li>Une terre aérée, caillouteuse, avec des rejets de vers de terre.</li><li>De petites mouches qui se posent toujours au même endroit.</li></ul><p>Seuls un chien dressé et une analyse de sol (pH entre 7,5 et 8,5 pour la truffe noire) confirment. Ne retournez pas le sol au hasard : cela détruit la truffière. Des champignons toxiques, comme les sclérodermes, peuvent ressembler à une truffe : faites contrôler.</p>`;
 
 /* ---------- Guidage ---------- */
 let cap=null,verrou=null;const surCap=e=>{const c=e.webkitCompassHeading??(e.absolute&&e.alpha!=null?360-e.alpha:null);if(c==null)return;cap=(c+(screen.orientation?.angle||0))%360;fleche()};
@@ -1392,10 +1463,10 @@ function guider(i){const z=scan.zones[i];finGuide();guide={z,i,arrive:false,acc:
  const J=z.J.slice(0,4),fait=[`Arbres : ${z.F?esc(z.F.essence||z.F.tfv):'hors forêt'}, ${nb(z.h)} m de haut en moyenne`,`Couvert : ${nb(z.couv*100)} %`,z.pente<5?'Terrain presque plat':`Pente ${nb(z.pente)} %, versant ${z.expo}`,z.creux<-.8?`Creux de ${nb(-z.creux,1)} m`:z.creux>.8?`Bosse de ${nb(z.creux,1)} m`:'Ni creux ni bosse'];
  $('#panneau').innerHTML=`<div class="guide"><svg id="fleche" viewBox="0 0 60 60" aria-hidden="true"><path d="M30 5L49 52 30 42 11 52z"/></svg><div><h2 id="g-dist" aria-live="off">Zone ${i+1}</h2><p id="g-dir"></p></div></div><p id="g-etat" role="status"></p>
  <div class="actions"><button class="plein" data-a="trouve">Enregistrer une trouvaille</button><button class="clair" data-a="guide-fin">Autres zones</button></div>
- <h3>À chercher ici</h3>${J.map(x=>`<a class="mini" href="#especes/${x.e.id}">${champi(x.e.dessin)}<span><b>${x.e.nom}</b><small>${[...x.plus,...x.J.pour].slice(0,3).join('. ')}</small></span></a>`).join('')}
- <h3>Ce que montre le terrain</h3><ul>${fait.map(f=>`<li>${f}</li>`).join('')}</ul>
+ <h3>${scan.truffe?'Truffes possibles':'À chercher ici'}</h3>${J.map(x=>`<a class="mini" ${scan.truffe?'':`href="#especes/${x.e.id}"`}>${champi(x.e.dessin)}<span><b>${x.e.nom}</b><small>${[...x.plus,...x.J.pour].slice(0,3).join('. ')}</small></span></a>`).join('')}
+ ${scan.truffe?surPlace:''}<h3>Ce que montre le terrain</h3><ul>${fait.map(f=>`<li>${f}</li>`).join('')}</ul>
  ${z.tox.length?`<h3>Toxiques possibles au même endroit</h3><p>${z.tox.map(e=>`<a href="#especes/${e.id}">${e.nom}</a>`).join(', ')}. Cette liste est incomplète.</p>`:''}
- <p class="pos">${z.pub?esc(z.pub)+'. ':z.pub===null?'Hors forêt publique : demandez l’accord du propriétaire. ':''}La direction est en ligne droite. Contournez les obstacles, l’eau et les pentes raides.</p>`;$('#panneau').scrollTop=0;
+ <p class="pos">${z.pub?esc(z.pub)+'. ':z.pub===null?'Hors forêt publique : demandez l’accord du propriétaire. ':''}${scan.truffe?'Les truffes appartiennent toujours au propriétaire du sol. ':''}La direction est en ligne droite. Contournez les obstacles, l’eau et les pentes raides.</p>`;$('#panneau').scrollTop=0;
  guide.ligne=L.polyline([maPos||scan.p,z.ll],{color:'#5b1a6e',weight:4,dashArray:'2 9',interactive:false}).addTo(map);maj();map.fitBounds(L.latLngBounds([maPos||scan.p,z.ll]).pad(.25),{...cadre(),maxZoom:18})}
 function fleche(){const f=$('#fleche');if(!f||!guide||!maPos)return;f.style.rotate=azimut(maPos,guide.z.ll)-(cap??map?.getBearing?.()??0)+'deg'}
 function maj(){if(!guide||!$('#g-dist'))return;if(!maPos){$('#g-dir').textContent='En attente de votre position GPS.';return}
@@ -1413,6 +1484,8 @@ $('#panneau').onclick=e=>{const b=e.target.closest('button');if(!b)return;const{
  if(sup){const av=mem.coins;mem.coins=av.filter(x=>x.id!==sup);sauver();marques();accueilCarte();toast('Coin supprimé.','Annuler',()=>{mem.coins=av;sauver();marques();accueilCarte()})}
  if(a==='retour')accueilCarte();if(a==='ajouter'&&pt)formulaire(pt);
  if(a==='scan-moi'){toast('Recherche de votre position…');situer().then(p=>{$('#toast').hidden=true;if(suivi===null)$('#b-loc').click();reglerScan(L.latLng(p.lat,p.lng),p.acc)}).catch(toast)}
+ if(a==='scan-truffe'){toast('Recherche de votre position…');situer().then(p=>{$('#toast').hidden=true;reglerScan(L.latLng(p.lat,p.lng),p.acc,1)}).catch(()=>{if(map.getZoom()<12)return toast('Position inconnue. Zoomez sur le secteur voulu, puis réessayez.');toast('Position inconnue : la recherche part du centre de la carte.');reglerScan(map.getCenter(),null,1)})}
+ if(b.dataset.nuage){const N=scan.nuages,i=N.indexOf(b.dataset.nuage);if(i>=0)N.splice(i,1);else{if(N.length>=4)N.shift();N.push(b.dataset.nuage)}dessinerNuages()}
  if(a==='scan-ici'&&pt)reglerScan(pt);if(a==='scan-go')lancerScan();if(a==='scan-voir')voirScan();if(a==='scan-regler')reglerScan(scan.p);if(a==='guide-fin')voirScan();
  if(b.dataset.zone)guider(+b.dataset.zone);if(a==='trouve'&&guide)formulaire(maPos?L.latLng(maPos):guide.z.ll);
  if(a==='auto')map.setView(mem.auto,16);

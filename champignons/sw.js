@@ -1,5 +1,5 @@
 // Hors ligne : l'application, puis les tuiles de carte déjà consultées.
-const APP='cueillette-app-aead4d7e',TUILES='cueillette-tuiles',MAX=2500;
+const APP='cueillette-app-af536981',TUILES='cueillette-tuiles',MAX=2500;
 const FICHIERS=['./','index.html','manifest.webmanifest','icon-192.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(APP).then(c=>c.addAll(FICHIERS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('cueillette-app-')&&x!==APP).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
