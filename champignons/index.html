@@ -784,6 +784,8 @@ dialog{border:0;border-radius:18px;padding:clamp(22px,5vw,38px);max-width:540px;
 .carte-z{all:unset;box-sizing:border-box;width:100%;cursor:pointer;display:flex;gap:12px;align-items:flex-start;border-top:1px solid var(--trait);padding:12px 0}.carte-z:focus-visible{outline:3px solid var(--girolle)}.carte-z small{display:block;font-size:15px;color:var(--doux);line-height:1.35}.carte-z em{font-style:normal;color:var(--rouge);font-weight:700}
 .nuages{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.nuage{min-height:44px;display:inline-flex;align-items:center;gap:8px;padding:5px 13px;border:1.5px solid var(--trait);border-radius:22px;background:none;font-weight:700}.nuage[aria-pressed=true]{border-color:var(--ink)}.nuage i{width:15px;height:15px;border-radius:50%;border:2px solid;flex:none}.nuage small{font-weight:400;color:var(--doux);font-size:15px}
 #panneau .avis{margin:12px 0;font-size:16px;padding:12px 14px}#panneau details>summary{padding-top:10px}
+#constat{position:absolute;left:400px;right:90px;top:16px;margin:auto;max-width:520px;padding:14px 18px;display:flex;gap:14px;align-items:center;z-index:900}#constat[hidden]{display:none}#constat p{margin:0;flex:1}#constat button{flex:none}
+@media(max-width:760px){#constat{left:12px;right:76px;top:72px;padding:10px 14px;flex-direction:column;align-items:stretch;gap:8px;font-size:16px}}
 progress{width:100%;height:12px;accent-color:#7a2a90}
 .guide{display:flex;gap:16px;align-items:center}.guide svg{width:72px;height:72px;flex:none;fill:#7a2a90}.guide h2{font-size:44px!important;font-variant-numeric:lining-nums tabular-nums;margin:0!important}.guide p{margin:0}#g-etat{margin:8px 0 0;font-size:19px}#g-etat:empty{display:none}
 @media(max-width:760px){
@@ -816,6 +818,7 @@ progress{width:100%;height:12px;accent-color:#7a2a90}
 <section id="v-carte" aria-label="Carte">
   <div id="map"></div>
   <form id="cherche" role="search"><label class="sr" for="q-lieu">Chercher un lieu</label><input id="q-lieu" type="search" placeholder="Commune ou forêt" autocomplete="off"><button>Chercher</button><ul id="lieux" hidden></ul></form>
+  <div id="constat" class="carton" role="status" hidden></div>
   <div id="outils">
     <button id="b-loc" aria-label="Me localiser"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
     <button id="b-couches" aria-label="Choisir le fond de carte" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 12.500l9 5 9-5"/></svg></button>
@@ -1225,12 +1228,19 @@ function carte(){if(map){map.invalidateSize();return}
  const pub=tuile('FORETS.PUBLIQUES','png',16,6,'FORETS PUBLIQUES ONF',{opacity:.55,attribution:'© ONF'}),ess=tuile('LANDCOVER.FORESTINVENTORY.V2','png',16,6,'normal',{opacity:.6});
  const rel=tuile('IGNF_LIDAR-HD_MNT_ELEVATION.ELEVATIONGRIDCOVERAGE.SHADOW','png',18,8,'normal',{opacity:.55});$('#c-rel').onchange=e=>e.target.checked?rel.addTo(map):rel.remove();
  plan.addTo(map);pub.addTo(map);
- plan.on('tileerror',()=>{if(++tuileKO===6&&!$('#v-carte').hidden)toast(navigator.onLine?'Le fond de carte de l’IGN ne répond pas.':'Hors ligne : seules les zones déjà consultées s’affichent.')});
+ let quand=0;const constater=()=>{clearTimeout(quand);quand=setTimeout(verifierFond,500)};plan.on('tileerror',()=>{tuileKO++;constater()});photo.on('tileerror',()=>{tuileKO++;constater()});map.on('movestart',()=>{tuileKO=0;$('#constat').hidden=true});
+ $('#constat').onclick=e=>{const a=e.target.closest('button')?.dataset.c;if(a==='france')voirFrance();if(a==='encore'){tuileKO=0;$('#constat').hidden=true;(map.hasLayer(photo)?photo:plan).redraw()}};
  $$('[name=fond]').forEach(r=>r.onchange=()=>{const p=r.value==='photo';map.removeLayer(p?plan:photo);(p?photo:plan).addTo(map).bringToBack()});
  $('#c-pub').onchange=e=>e.target.checked?pub.addTo(map):pub.remove();$('#c-ess').onchange=e=>e.target.checked?ess.addTo(map):ess.remove();
  map.on('moveend',()=>{const c=map.getCenter();mem.vue=[+c.lat.toFixed(5),+c.lng.toFixed(5),map.getZoom()];try{localStorage.setItem(CLE,JSON.stringify(mem))}catch{}});
  map.on('click',e=>{fermer();choisir(e.latlng)});
  coucheCoins=L.layerGroup().addTo(map);marques();accueilCarte()}
+/* Tuiles manquantes : demander à l'IGN si le centre de la carte est couvert, pour ne pas confondre « hors de France » et « panne ». */
+async function verifierFond(){if(tuileKO<4)return;const c=map.getCenter(),B=$('#constat'),dire=(t,b='')=>{B.innerHTML=`<p>${t}</p>${b}`;B.hidden=false};if(!navigator.onLine)return dire('Hors ligne : seules les zones déjà consultées s’affichent.');
+ const h=await SOURCES.relief(c).catch(()=>0);if(!map.getCenter().equals(c)||tuileKO<4)return;
+ if(h?.hors)dire('<b>Pas de carte ici.</b> Cet endroit est en mer ou hors de France, et l’application ne couvre que la France.','<button class="plein" data-c="france">Voir la France</button>');
+ else dire('<b>Le fond de carte ne répond pas.</b> Le service de l’IGN est perturbé, ou bloqué par votre réseau ou une extension.','<button class="plein" data-c="encore">Réessayer</button>')}
+function voirFrance(){ptM?.remove();ptM=null;pt=null;finGuide();coucheScan?.remove();accueilCarte();map.setView([46.6,2.5],6);$('#q-lieu').focus({preventScroll:true})}
 const fermer=()=>{$('#couches').hidden=true;$('#v-carte').classList.remove('couches-ouvertes');$('#b-couches').setAttribute('aria-expanded','false');$('#lieux').hidden=true};
 $('#b-couches').onclick=()=>{const h=$('#couches').hidden;fermer();$('#couches').hidden=!h;$('#v-carte').classList.toggle('couches-ouvertes',h);$('#b-couches').setAttribute('aria-expanded',h)};
 $('#c-fermer').onclick=()=>{fermer();$('#b-couches').focus()};
@@ -1269,7 +1279,7 @@ const SOURCES={
   return o},
  async relief(p){const d=60,dx=d/(111320*Math.cos(p.lat*Math.PI/180)),dy=d/111320,P=[[0,0],[dx,0],[-dx,0],[0,dy],[0,-dy]];
   const z=(await lireJson(`https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json?lon=${P.map(q=>(p.lng+q[0]).toFixed(6)).join('|')}&lat=${P.map(q=>(p.lat+q[1]).toFixed(6)).join('|')}&resource=ign_rge_alti_wld&delimiter=|&zonly=true`)).elevations;
-  if(z.some(v=>v<-500))return null;const e=(z[1]-z[2])/(2*d),n=(z[3]-z[4])/(2*d),pente=Math.hypot(e,n)*100,az=(Math.atan2(-e,-n)*180/Math.PI+360)%360;return{alt:z[0],pente,expo:pente<5?null:ROSE[Math.round(az/45)%8]}},
+  if(z[0]<-500)return{hors:true};if(z.some(v=>v<-500))return null;const e=(z[1]-z[2])/(2*d),n=(z[3]-z[4])/(2*d),pente=Math.hypot(e,n)*100,az=(Math.atan2(-e,-n)*180/Math.PI+360)%360;return{alt:z[0],pente,expo:pente<5?null:ROSE[Math.round(az/45)%8]}},
  async meteo(p){const j=await lireJson(`https://api.open-meteo.com/v1/forecast?latitude=${p.lat.toFixed(3)}&longitude=${p.lng.toFixed(3)}&daily=precipitation_sum,sunshine_duration,temperature_2m_mean,temperature_2m_min&hourly=soil_moisture_3_to_9cm&past_days=26&forecast_days=7&timezone=auto`),D=j.daily,i=26,av=(k,n)=>D[k].slice(i-n,i);
   const h=j.hourly.soil_moisture_3_to_9cm.slice(i*24-48,i*24);return{pluie:somme(av('precipitation_sum',26)),pluie7:somme(av('precipitation_sum',7)),temp:moy(av('temperature_2m_mean',20)),min:Math.min(...av('temperature_2m_min',10).filter(Number.isFinite)),soleil:moy(av('sunshine_duration',10))/3600,soleilJ:D.sunshine_duration[i]/3600,avenir:somme(D.precipitation_sum.slice(i,i+7)),eau:moy(h)}},
  async vus(p){const q=ESPECES.flatMap(e=>GBIF[e.id][0]).map(k=>'taxonKey='+k).join('&'),an=new Date().getFullYear(),base=`https://api.gbif.org/v1/occurrence/search?geoDistance=${p.lat.toFixed(3)},${p.lng.toFixed(3)},10km&year=${an-20},${an}&hasGeospatialIssue=false&`;
@@ -1292,14 +1302,17 @@ function juger(e,C=cond){const b=BESOINS[e.id]||{},pour=[],contre=[],m=moisChois
  if(b.eau==='sec'&&/^sud/.test(R?.expo||'')){n+=1;pour.push('Versant ensoleillé')}
  if(V&&!V.erreur){const k=V.par[e.id];if(k){n+=k>=5?2:1;pour.push(`Vu ${k} fois à moins de 10 km`)}else if(V.total>=1000){n-=1;contre.push('Jamais signalé à moins de 10 km')}}
  return{e,n,pour,contre,bloque,niv:bloque?0:n>=5?2:n>=2?1:0}}
+const horsZone=t=>`<div data-hors><h2>${t}</h2><p>Ce point est en mer ou hors de France. Les cartes, les forêts, les sols et le LiDAR viennent de services français : l’application ne peut rien estimer ici.</p><p>Si vous êtes bien en France, la position de votre appareil est fausse. C’est fréquent sur un ordinateur ou avec un VPN. Cherchez plutôt votre commune.</p><div class="actions"><button class="plein" data-a="france">Voir la carte de France</button><button class="clair" data-a="retour">Fermer</button></div></div>`;
 async function choisir(p){replier(false);finGuide();coucheScan?.remove();pt=p;moisChoisi=ceMois();cond={};ptM?.remove();ptM=L.marker(p,{icon:icone('point'),alt:'Point choisi'}).addTo(map);$('#panneau').scrollTop=0;analyse();if(innerWidth<=760){const h=map.getSize().y,y=map.latLngToContainerPoint(p).y;if(y>h*.42||y<120)map.panBy([0,y-h*.32])}
  await Promise.all(Object.entries(SOURCES).map(async([k,f])=>{let r;try{r=await f(p)}catch{r={erreur:1}}if(pt!==p)return;cond[k]=r;if(k==='vus')observations(r);if($('[data-analyse]'))analyse()}))}
 function observations(v){couchePts?.remove();couchePts=L.layerGroup();if(v?.points)v.points.forEach(x=>{const b=document.createElement('div'),t=document.createElement('b'),a=document.createElement('a');t.textContent=x.e.nom;a.textContent=x.date?'Observation du '+jour(x.date):'Voir l’observation';a.href=x.ref;a.target='_blank';a.rel='noopener';b.append(t,document.createElement('br'),a);
   L.circleMarker([x.lat,x.lng],{radius:7,weight:2,color:'#fff',fillColor:x.e.statut==='comestible'?'#f2a20c':'#a81f1c',fillOpacity:1,bubblingMouseEvents:false}).bindPopup(b).addTo(couchePts)});if($('#c-obs').checked)couchePts.addTo(map)}
 $('#c-obs').onchange=e=>e.target.checked?couchePts?.addTo(map):couchePts?.remove();
 function analyse(){const P=$('#panneau'),ouverts=new Set($$('#panneau details[open]').map(d=>d.dataset.k)),foc=document.activeElement?.id,{foret:F,statut:T,sol:S,relief:R,meteo:M,vus:V}=cond,now=moisChoisi===ceMois(),fini=Object.keys(cond).length===Object.keys(SOURCES).length;
- const etatDe=x=>x===undefined?'<span class="att">Recherche…</span>':x?.erreur?'Indisponible':'Non répertorié',ok=x=>x&&!x.erreur;
- const titre=F===undefined?'Analyse du lieu…':F?.erreur?'Type de forêt indisponible':F?esc(F.tfv||F.essence):'Hors forêt';
+ const etatDe=x=>x===undefined?'<span class="att">Recherche…</span>':x?.erreur?'Indisponible':'Non répertorié',ok=x=>x&&!x.erreur&&!x.hors;
+ if(R?.hors&&!F?.tfv){P.innerHTML=horsZone('Hors de la zone couverte');return}
+ const doute=F===null&&S===null&&R?.erreur,panne=F?.erreur&&R?.erreur;
+ const titre=F===undefined?'Analyse du lieu…':F?.erreur?'Type de forêt indisponible':F?esc(F.tfv||F.essence):R===undefined?'Analyse du lieu…':doute?'Aucune donnée ici':'Hors forêt';
  const faits=[
   ['Pluie, 26 jours',ok(M)?`<b>${nb(M.pluie)} mm</b> ${M.pluie<20?'Sol en attente d’eau':M.pluie<50?'Arrosage moyen':'Bien arrosé'}. ${nb(M.avenir)} mm prévus sous 7 jours`:etatDe(M)],
   ['Température, 20 jours',ok(M)?`<b>${nb(M.temp,1)} °C</b> Minimum récent ${nb(M.min,1)} °C`:etatDe(M)],
@@ -1308,7 +1321,7 @@ function analyse(){const P=$('#panneau'),ouverts=new Set($$('#panneau details[op
   ['Sol dominant',ok(S)?`<b>${esc(S.desc[0].toUpperCase()+S.desc.slice(1))}</b> ${esc(S.nom.toLowerCase())}, ${Number(S.part)} % du secteur${S.val?`. pH estimé ${nb(S.val,1)}`:''}`:etatDe(S)],
   ['Truffes',ok(S)?S.ph==='calcaire'?'<b>Sol calcaire</b> Terrain envisageable':S.ph==='acide'?'<b>À exclure</b> Sol trop acide':'<b>Peu probable</b> Calcaire non établi':etatDe(S)],
   ['Observations, 10 km',ok(V)?`<b>${Object.values(V.par).reduce((a,b)=>a+b,0)}</b> des espèces suivies, sur ${V.total.toLocaleString('fr-FR')} champignons signalés en 20 ans`:etatDe(V)]];
- const droit=T===undefined?'':T?.erreur?'':T?`<p><b>${esc(T.llib_frt)}</b> : forêt publique, cueillette présumée autorisée jusqu’à 5 litres. Vérifiez les arrêtés locaux.</p>`:'<p>Aucune forêt publique répertoriée ici. Le terrain est sans doute privé : demandez l’accord du propriétaire.</p>';
+ const droit=panne?'<div class="avis r"><p><b>Les services de l’IGN ne répondent pas.</b> Cette fiche est incomplète : fermez-la et touchez la carte à nouveau dans un moment.</p></div>':doute?'<div class="avis r"><p>L’IGN n’a rien renvoyé pour ce point. Il est peut-être hors de France, ou le service est perturbé.</p></div>':T===undefined||(!T&&R===undefined)?'':T?.erreur?'':T?`<p><b>${esc(T.llib_frt)}</b> : forêt publique, cueillette présumée autorisée jusqu’à 5 litres. Vérifiez les arrêtés locaux.</p>`:'<p>Aucune forêt publique répertoriée ici. Le terrain est sans doute privé : demandez l’accord du propriétaire.</p>';
  let listes='';
  if(F!==undefined){const J=ESPECES.map(juger).sort((a,b)=>b.n-a.n),c=J.filter(x=>x.e.statut==='comestible'),t=J.filter(x=>x.e.statut!=='comestible'),
   l=x=>`<details class="esp ${x.e.statut==='comestible'?'':'danger'}" data-k="${x.e.id}"><summary>${champi(x.e.dessin)}<span><b>${x.e.nom}</b><small>${x.e.statut==='comestible'?NIV[x.e.niveau]:etat(x.e)}${(y=>y?' · '+y:'')(x.e.statut==='comestible'&&x.niv===0?x.contre[0]:x.pour.find(y=>y.startsWith('Vu '))||x.pour[0]||x.contre[0])}</small></span></summary><ul>${x.pour.map(y=>`<li class="pl">${y}</li>`).join('')}${x.contre.map(y=>`<li class="mo">${y}</li>`).join('')}</ul><a href="#especes/${x.e.id}">Voir la fiche</a></details>`,
@@ -1349,7 +1362,8 @@ async function lancerScan(){const r=+$('[name=rayon]:checked').value,cible=$('#s
  const truffe=cible==='truffes'||TRUFFES.some(t=>t.id===cible),pas=r>1000?50:r>250?20:10,marge=pas===50?100:60,demi=r+marge,N=Math.min(600,Math.round(demi*2)),n=Math.round(demi*2/pas);
  let faites=0;const T=8,etape=()=>{faites++;const b=$('#s-prog');if(b)b.value=faites};
  P.innerHTML=`<h2>Lecture du terrain…</h2><progress id="s-prog" max="${T}" value="0"></progress><p style="margin-top:10px">Relief et hauteur des arbres, peuplements, sols, météo et observations.</p><div class="actions"><button class="clair" data-a="retour">Annuler</button></div>`;
- const C={},suivreP=x=>x.then(v=>{etape();return v},e=>{etape();throw e});
+ SOURCES.relief(p).then(h=>{if(h?.hors&&reglage===jeton&&$('#s-prog'))P.innerHTML=horsZone('Recherche impossible ici')}).catch(()=>{});
+ const suivreP=x=>x.then(v=>{etape();return v},e=>{etape();throw e});
  const R=await Promise.allSettled([lidar('MNT',p,demi,N),lidar('MNH',p,demi,N),polygones('LANDCOVER.FORESTINVENTORY.V2:formation_vegetale','essence,tfv','geom',p,demi),polygones('INRAE_CARTE-SOLS:sols_dominants_france_metropolitaine','nom_sol_dominant','the_geom_l93',p,demi),polygones('ONF.FORETS_PUBLIQUES:ONF_FORETS_PUBLIQUES','llib_frt','geom',p,demi),SOURCES.sol({lat:p.lat,lng:p.lng,argile:truffe}),truffe?truffesVues(p):SOURCES.meteo(p),truffe?null:SOURCES.vus(p)].map(x=>Promise.resolve(x)).map(suivreP));
  if(reglage!==jeton||!$('#s-prog'))return;
  const v=R.map(x=>x.status==='fulfilled'?x.value:null),[mnt,mnh,forets,sols,publics,solC,meteo,vus]=v,echec=t=>{P.innerHTML=`<h2>Recherche impossible ici</h2><p>${t}</p><div class="actions"><button class="plein" data-a="scan-ici">Réessayer</button><button class="clair" data-a="retour">Fermer</button></div>`};
@@ -1483,7 +1497,7 @@ function voirCoin(id){const c=mem.coins.find(x=>x.id===id);if(!c)return;finGuide
 $('#panneau').onclick=e=>{const b=e.target.closest('button');if(!b)return;const{a,coin,mod,sup}=b.dataset;
  if(coin)voirCoin(coin);if(mod){const c=mem.coins.find(x=>x.id===mod);formulaire(c,c)}
  if(sup){const av=mem.coins;mem.coins=av.filter(x=>x.id!==sup);sauver();marques();accueilCarte();toast('Coin supprimé.','Annuler',()=>{mem.coins=av;sauver();marques();accueilCarte()})}
- if(a==='retour')accueilCarte();if(a==='ajouter'&&pt)formulaire(pt);
+ if(a==='retour')accueilCarte();if(a==='france')voirFrance();if(a==='ajouter'&&pt)formulaire(pt);
  if(a==='scan-moi'){toast('Recherche de votre position…');situer().then(p=>{$('#toast').hidden=true;if(suivi===null)$('#b-loc').click();reglerScan(L.latLng(p.lat,p.lng),p.acc)}).catch(toast)}
  if(a==='scan-truffe'){toast('Recherche de votre position…');situer().then(p=>{$('#toast').hidden=true;reglerScan(L.latLng(p.lat,p.lng),p.acc,1)}).catch(()=>{if(map.getZoom()<12)return toast('Position inconnue. Zoomez sur le secteur voulu, puis réessayez.');toast('Position inconnue : la recherche part du centre de la carte.');reglerScan(map.getCenter(),null,1)})}
  if(b.dataset.nuage){const N=scan.nuages,i=N.indexOf(b.dataset.nuage);if(i>=0)N.splice(i,1);else{if(N.length>=4)N.shift();N.push(b.dataset.nuage)}dessinerNuages()}
