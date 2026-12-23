@@ -13,18 +13,6 @@
   var KEY = 'lang';
 
   var EN = {
-    /* ── hub (racine du site) ───────────────────────────── */
-    "Mes pages": "My pages",
-    "Portfolio d'outils qualité, suivi de musculation et cueillette de champignons.": "Quality tools portfolio, strength training tracker and mushroom foraging.",
-    "Accueil": "Home",
-    "Mes outils qualité : arbre des causes, audit interne ISO 19443 et visite terrain Gemba.": "My quality tools: root cause tree, ISO 19443 internal audit and Gemba walk.",
-    "Voir les outils": "View the tools",
-    "Sport": "Fitness",
-    "Surchauffe, le suivi de musculation : choisis tes muscles sur le corps, l'appli construit la séance.": "Surchauffe, a strength training tracker: pick your muscles on the body and the app builds the session (in French).",
-    "Ouvrir Surchauffe": "Open Surchauffe",
-    "Champignons": "Mushrooms",
-    "Cueillette sûre : carte des forêts, encyclopédie des espèces et contrôle de la récolte.": "Cueillette sûre: forest map, species encyclopedia and harvest check (in French).",
-    "Ouvrir Cueillette sûre": "Open Cueillette sûre",
     /* ── commun ─────────────────────────────────────────── */
     "Aller au contenu": "Skip to content",
     "Navigation principale": "Main navigation",
