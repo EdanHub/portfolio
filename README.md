@@ -46,7 +46,9 @@ la langue choisie ; les données déjà saisies ne sont pas traduites.
 | Adresse | Contenu |
 |---------|---------|
 | `/outils/` | Catalogue des outils, sans nom ni profil : lien à donner aux collaborateurs |
-| `/` | Renvoie vers `/outils/` |
+| `/` | Hub : portfolio (outils), sport et champignons |
+| `/sport/` | Surchauffe, suivi de musculation |
+| `/champignons/` | Cueillette sûre : carte, encyclopédie et contrôle de récolte |
 
 Les pages des outils ne citent pas l'auteur. Leur lien « ← Outils » ramène à la page
 d'accueil d'où vient le visiteur.
@@ -54,9 +56,11 @@ d'accueil d'où vient le visiteur.
 ## Structure
 
 ```
-index.html              renvoi vers outils/
+index.html              hub vers outils/, sport/ et champignons/
 outils/index.html       catalogue des outils
 outils/<outil>/         un dossier par outil (index.html autonome)
+sport/                  application Surchauffe, autonome
+champignons/            application Cueillette sûre, autonome
 assets/                 feuille de style, script, traduction (i18n.js) et icônes communs au site
 ```
 
